@@ -160,7 +160,7 @@ class MailRun:
         else:
             stats.blocked += fresh
         if counted and fresh:
-            where = f" (held as {kept_as.relative_to(self.cfg.mail.root)})" if kept_as else ""
+            where = f" (held as {kept_as.relative_to(self.cfg.mail.root).as_posix()})" if kept_as else ""
             verb = "hold" if action == "quarantine" else "block"
             verb = f"would {verb}" if self.dry_run else ("held" if action == "quarantine" else "blocked")
             log.warning("  %s %s from %s: %s%s", verb, att.filename, msg.sender_email or "unknown sender",

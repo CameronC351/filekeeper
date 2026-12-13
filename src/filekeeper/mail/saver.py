@@ -133,7 +133,7 @@ class Saver:
                     writer.writerow([
                         time.strftime("%Y-%m-%d %H:%M"), msg.date.astimezone().strftime("%Y-%m-%d %H:%M"), account,
                         f"{msg.sender_name} <{msg.sender_email}>".strip(), msg.subject, filename, verdict, action,
-                        reasons, str(kept_as.relative_to(self.settings.root)) if kept_as else "",
+                        reasons, kept_as.relative_to(self.settings.root).as_posix() if kept_as else "",
                     ])
             except OSError as exc:
                 log.warning("Could not update %s: %s", log_path, exc)

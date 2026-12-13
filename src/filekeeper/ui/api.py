@@ -577,7 +577,7 @@ class Controller:
             shutil.move(str(held), str(target))
             os.chmod(target, 0o644)
             state.mark_released(int(item_id), str(target))
-            return {"path": str(target.relative_to(cfg.mail.root))}
+            return {"path": target.relative_to(cfg.mail.root).as_posix()}
         finally:
             state.close()
 

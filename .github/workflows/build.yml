@@ -41,7 +41,7 @@ jobs:
         include:
           - { name: "Windows 11 (x64)",        runner: windows-latest    }
           - { name: "Windows 11 (ARM64)",      runner: windows-11-arm,    }
-          - { name: "macOS (Apple silicon)",   runner: macos-14,          }
+          - { name: "macOS (Apple silicon)",   runner: macos-latest,         }
           - { name: "macOS (Intel)",           runner: macos-15-intel,    }
           - { name: "Linux (x64)",             runner: ubuntu-latest,     }
           - { name: "Linux (ARM64)",           runner: ubuntu-24.04-arm,  }
