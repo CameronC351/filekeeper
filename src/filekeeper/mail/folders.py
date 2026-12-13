@@ -167,4 +167,7 @@ class FolderIndex:
             return None
         top = max(length for length, _ in best)
         winners = sorted({p for length, p in best if length == top})
+        if len(winners) > 1:                       # same name in several places: the shallowest one, if it's unique
+            shallow = min(p.count("/") for p in winners)
+            winners = [p for p in winners if p.count("/") == shallow]
         return winners[0] if len(winners) == 1 else None

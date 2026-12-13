@@ -71,9 +71,12 @@ def test_match_sender(tmp_path, name, email, expected):
 
 
 def test_match_sender_never_picks_between_equal_candidates_or_category_names(tmp_path):
-    tree(tmp_path, "Amazon", "Receipts/Amazon", "Documents")
+    tree(tmp_path, "Amazon", "Receipts/Amazon", "Documents", "Roblox/Games", "Pictures/Roblox", "Pictures/Games/Roblox")
     idx = FolderIndex(tmp_path, skip_names={"Documents"})
-    assert idx.match_sender("Amazon", "a@amazon.com") is None              # two folders called Amazon: let the AI decide
+    assert idx.match_sender("Amazon", "a@amazon.com") == "Amazon"          # same name twice: the shallowest wins
+    assert idx.match_sender("Roblox", "a@roblox.com") == "Roblox"
+    tree(tmp_path, "Work/Acme", "Home/Acme")
+    assert FolderIndex(tmp_path, skip_names={"Documents"}).match_sender("Acme", "a@acme.example") is None   # tie: let the AI decide
     assert idx.match_sender("Documents Online", "a@documents.example") is None
 
 
