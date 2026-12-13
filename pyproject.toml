@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "filekeeper"
-version = "1.4.0"
+version = "1.5.0"
 description = "Safely files your email attachments into folders (Gmail, Outlook, iCloud, Apple Mail, Thunderbird…) and backs up OneDrive to external drives."
 readme = "README.md"
 requires-python = ">=3.11"
