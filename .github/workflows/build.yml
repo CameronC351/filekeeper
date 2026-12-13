@@ -1,0 +1,97 @@
+# Builds FileKeeper for every supported computer and attaches the downloads to a release.
+#   - every push / pull request: run the tests everywhere and build every app (files appear under "Artifacts")
+#   - push a tag like v1.2.0: also publish a GitHub Release with all the downloads
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Some tests use shell-style stand-in programs, so Windows reports problems without blocking the build
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[test]"
+      - run: python -m pytest -q
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Windows 11 (x64)",        runner: windows-latest    }
+          - { name: "Windows 11 (ARM64)",      runner: windows-11-arm,    }
+          - { name: "macOS (Apple silicon)",   runner: macos-14,          }
+          - { name: "macOS (Intel)",           runner: macos-15-intel,    }
+          - { name: "Linux (x64)",             runner: ubuntu-latest,     }
+          - { name: "Linux (ARM64)",           runner: ubuntu-24.04-arm,  }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install . pyinstaller
+      - name: Download rclone (checked against its published checksums)
+        run: python packaging/fetch_rclone.py
+      - name: Install Inno Setup (Windows installer builder)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            Invoke-WebRequest https://jrsoftware.org/download.php/is.exe -OutFile is.exe
+            Start-Process .\is.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
+          }
+      - name: Build the app
+        run: python packaging/build.py
+      - name: Check that the built app starts
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="dist/FileKeeper/FileKeeper.exe"
+          elif [ "$RUNNER_OS" = "macOS" ]; then exe="dist/FileKeeper.app/Contents/MacOS/FileKeeper"
+          else exe="dist/FileKeeper/FileKeeper"; fi
+          "$exe" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileKeeper-${{ matrix.runner }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        run: cd release && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

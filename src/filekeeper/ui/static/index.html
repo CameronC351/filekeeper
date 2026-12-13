@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FileKeeper</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#16181d;--muted:#606673;--line:#e2e5ea;--accent:#2457d6;--accent-t:#fff;
+--good:#146c3a;--good-bg:#e4f4ea;--warn:#8a5300;--warn-bg:#fdf1d9;--bad:#a31f1f;--bad-bg:#fbe6e6;--side:#eef0f4}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--text:#eceff4;--muted:#9aa2b1;--line:#2c313a;--accent:#6d9bff;
+--accent-t:#0b1020;--good:#6fd397;--good-bg:#173524;--warn:#f0b95a;--warn-bg:#3a2d12;--bad:#ff8c8c;--bad-bg:#3d1c1c;--side:#181b20}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh}
+nav{width:216px;background:var(--side);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px;padding:2px 8px 16px}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--accent);color:var(--accent-t);display:grid;place-items:center;font-weight:800}
+nav button.tab{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+nav button.tab:hover{background:var(--line)}nav button.tab.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 2px #0001}
+.badge{background:var(--bad);color:#fff;border-radius:99px;font-size:11px;padding:0 7px;min-width:20px;text-align:center}
+.spacer{flex:1}.ver{color:var(--muted);font-size:12px;padding:6px 10px}
+main{flex:1;overflow:auto;padding:28px 34px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:0 0 10px}.sub{color:var(--muted);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-bottom:16px}.grid .card{margin:0}
+.big{font-size:26px;font-weight:650;margin:2px 0}.muted{color:var(--muted)}.small{font-size:12px}
+button.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);padding:7px 14px;border-radius:8px;cursor:pointer}
+button.btn:hover{background:var(--line)}button.btn.primary{background:var(--accent);color:var(--accent-t);border-color:var(--accent);font-weight:600}
+button.btn.primary:hover{filter:brightness(1.08)}button.btn.danger{color:var(--bad)}button.btn[disabled]{opacity:.5;cursor:default}
+button.link{all:unset;color:var(--accent);cursor:pointer}button.link:hover{text-decoration:underline}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
+.chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:600}
+.chip.good{background:var(--good-bg);color:var(--good)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.off{background:var(--line);color:var(--muted)}
+label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=password],input[type=number],select,textarea{width:100%;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+textarea{min-height:70px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.hint{color:var(--muted);font-size:12.5px;margin-top:4px}
+.banner{border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.banner.good{background:var(--good-bg);color:var(--good)}.banner.warn{background:var(--warn-bg);color:var(--warn)}.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.dim{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:5}
+.dialog{background:var(--card);border-radius:14px;padding:22px 24px;width:min(560px,92vw);max-height:90vh;overflow:auto;border:1px solid var(--line)}
+.provider{display:block;width:100%;text-align:left;margin:0 0 8px;padding:11px 14px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:340px;white-space:pre-wrap}
+.err{color:var(--bad);margin-top:10px;white-space:pre-wrap}.code{font:700 28px ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;background:var(--bg);border-radius:8px;padding:8px 14px;display:inline-block;margin:6px 0}
+.strip{position:fixed;left:216px;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:9px 34px;display:flex;gap:12px;align-items:center;z-index:3}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;flex:none}@keyframes s{to{transform:rotate(1turn)}}
+.reasons{max-width:420px}.nowrap{white-space:nowrap}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="strip" class="strip" hidden></div>
+<div id="modal" hidden></div>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+function h(tag, attrs, ...kids) {            // builds elements with textContent only: email text is never trusted as HTML
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v; else if (k === "onclick") el.addEventListener("click", v);
+    else if (k === "oninput") el.addEventListener("input", v); else if (v === true) el.setAttribute(k, ""); else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  let r;
+  try { r = await fetch(path, opt); } catch (e) { throw new Error("FileKeeper stopped running. Close this window and open it again."); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+let S = null, page = "overview", jobTimer = null;
+const pages = {overview: "Overview", accounts: "Accounts", uploads: "Uploads", safety: "Safety", settings: "Settings", activity: "Activity"};
+
+async function refresh(render = true) { S = await api("/api/state"); if (render) draw(); else drawNav(); }
+function go(p) { page = p; draw(); }
+
+function drawNav() {
+  const nav = $("#nav"); nav.replaceChildren(h("div", {class: "brand"}, h("div", {class: "logo"}, "F"), "FileKeeper"));
+  if (S && S.configured && !S.config_error) {
+    for (const [id, label] of Object.entries(pages)) {
+      const held = id === "safety" && S.safety ? S.safety.held : 0;
+      nav.append(h("button", {class: "tab" + (page === id ? " on" : ""), onclick: () => go(id)}, label, held ? h("span", {class: "badge"}, held) : null));
+    }
+  }
+  nav.append(h("div", {class: "spacer"}), h("button", {class: "tab", onclick: quit}, "Quit FileKeeper"),
+             h("div", {class: "ver"}, S ? "Version " + S.version : ""));
+}
+async function quit() { if (confirm("Quit FileKeeper? Background checks keep running if you turned them on.")) { try { await api("/api/quit", {}); } catch (e) {} document.body.replaceChildren(h("main", {}, h("h1", {}, "FileKeeper has closed."), h("p", {class: "sub"}, "You can close this window."))); } }
+
+function draw() {
+  drawNav(); const main = $("#main"); main.replaceChildren();
+  if (!S.configured) return welcome(main);
+  if (S.config_error) return main.append(h("h1", {}, "The settings file has a problem"), h("div", {class: "card"}, h("pre", {}, S.config_error), h("p", {class: "muted"}, "Fix it in: " + S.config_path)));
+  ({overview, accounts, uploads, safety, settings, activity})[page](main);
+}
+
+function welcome(main) {
+  const root = h("input", {type: "text", value: S.default_root});
+  const look = h("select", {}, ...[["30", "the last 30 days"], ["90", "the last 3 months"], ["365", "the last year"], ["0", "all of it"]].map(([v, t]) => h("option", {value: v, selected: v === "365"}, t)));
+  const err = h("div", {class: "err"});
+  main.append(h("h1", {}, "Welcome to FileKeeper"), h("p", {class: "sub"}, "It saves the safe attachments from your email into tidy folders and holds back anything risky."),
+    h("div", {class: "card", style: "max-width:560px"},
+      h("label", {}, "Where should attachments be saved?"), root,
+      h("label", {}, "On the first check, look at mail from"), look,
+      h("div", {class: "row", style: "margin-top:18px"}, h("button", {class: "btn primary", onclick: async () => {
+        try { S = await api("/api/setup", {root: root.value, lookback_days: +look.value}); page = "accounts"; draw(); addDialog(); } catch (e) { err.textContent = e.message; }
+      }}, "Get started")), err));
+}
+
+function chip(text, kind) { return h("span", {class: "chip " + kind}, text); }
+function when(a) { return a.last ? a.last.when : "not checked yet"; }
+
+function overview(main) {
+  const accts = S.accounts, bad = accts.filter(a => a.last && a.last.status !== "ok" && a.enabled);
+  main.append(h("h1", {}, "Overview"), h("p", {class: "sub"}, "Safe attachments go to " + S.root));
+  if (!accts.length) main.append(h("div", {class: "banner warn"}, h("span", {}, "Add your first email account to get started."), h("button", {class: "btn primary", onclick: () => { page = "accounts"; draw(); addDialog(); }}, "Add account")));
+  else if (bad.length) main.append(h("div", {class: "banner bad"}, h("span", {}, bad.map(a => a.name + ": " + (a.last.error || "failed")).join("  •  ")), h("button", {class: "btn", onclick: () => go("accounts")}, "Fix")));
+  else if (S.uploads.some(u => u.enabled && u.last && !["ok", "skipped"].includes(u.last.status))) main.append(h("div", {class: "banner bad"}, h("span", {}, S.uploads.filter(u => u.enabled && u.last && !["ok", "skipped"].includes(u.last.status)).map(u => u.name + ": " + (u.last.error || "failed")).join("  •  ")), h("button", {class: "btn", onclick: () => go("uploads")}, "Fix")));
+  else if (S.safety.held) main.append(h("div", {class: "banner warn"}, h("span", {}, S.safety.held + " suspicious file(s) are being held for you to review."), h("button", {class: "btn", onclick: () => go("safety")}, "Review")));
+  else main.append(h("div", {class: "banner good"}, h("span", {}, "Everything is working.")));
+  const sched = S.schedule, on = Object.values(sched.tasks).some(v => v !== "not installed");
+  main.append(h("div", {class: "grid"},
+    h("div", {class: "card"}, h("h2", {}, "Mail"), h("div", {class: "big"}, accts.reduce((n, a) => n + a.saved_total, 0)), h("div", {class: "muted"}, "files saved in total"),
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", disabled: !accts.length || S.job.running, onclick: () => runTask("mail")}, "Check mail now"))),
+    h("div", {class: "card"}, h("h2", {}, "Safety"), h("div", {class: "big"}, S.safety.blocked + S.safety.held), h("div", {class: "muted"}, S.safety.blocked + " blocked, " + S.safety.held + " held"),
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn", onclick: () => go("safety")}, "Review"))),
+    h("div", {class: "card"}, h("h2", {}, "Uploads"), h("div", {class: "big"}, S.uploads.length), h("div", {class: "muted"}, S.uploads.length ? S.uploads.map(u => u.name).join(", ") : "Copy saved files to Google Drive, OneDrive, MediaFire and more."),
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn", onclick: () => { page = "uploads"; draw(); if (!S.uploads.length) uploadDialog(); }}, S.uploads.length ? "Manage" : "Add a destination"))),
+    h("div", {class: "card"}, h("h2", {}, "Background checks"), h("div", {class: "big"}, on ? "On" : "Off"),
+      h("div", {class: "muted"}, on ? "Checks every " + S.interval_minutes + " minutes, even when this window is closed." : (sched.supported ? "Turn on to check mail automatically." : sched.problem)),
+      sched.supported ? h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn" + (on ? "" : " primary"), disabled: !accts.length, onclick: () => setSchedule(!on)}, on ? "Turn off" : "Turn on")) : null)));
+  if (on && S.full_disk_access_path) main.append(h("div", {class: "card"}, h("h2", {}, "One more step on this Mac"), h("p", {class: "muted"}, "So background checks can save into Documents and read Apple Mail, give this app Full Disk Access: System Settings → Privacy & Security → Full Disk Access → + → add:"), h("pre", {}, S.full_disk_access_path)));
+  if (accts.length) main.append(h("div", {class: "card"}, h("h2", {}, "Accounts"), h("table", {}, h("thead", {}, h("tr", {}, ["Account", "Last check", "Result"].map(t => h("th", {}, t)))),
+    h("tbody", {}, accts.map(a => h("tr", {}, h("td", {}, h("strong", {}, a.name), h("div", {class: "muted small"}, a.label)), h("td", {}, a.enabled ? when(a) : "paused"),
+      h("td", {}, !a.last ? "—" : a.last.status !== "ok" ? chip("Needs attention", "bad") : chip("OK", "good"),
+        a.last && a.last.status === "ok" ? h("span", {class: "muted small"}, "  " + a.last.messages + " email(s), " + a.last.files_saved + " saved" + (a.last.blocked ? ", " + a.last.blocked + " blocked" : "") + (a.last.quarantined ? ", " + a.last.quarantined + " held" : "")) : null)))))));
+  if (S.backups.length) main.append(h("div", {class: "card"}, h("h2", {}, "Cloud backups"), h("table", {}, h("tbody", {}, S.backups.map(b => h("tr", {}, h("td", {}, h("strong", {}, b.name), h("div", {class: "muted small"}, b.destination)), h("td", {}, "last backup " + b.last_ok), h("td", {}, b.last_status && b.last_status !== "ok" && b.last_status !== "skipped" ? chip("Problem", "bad") : null))))),
+    h("div", {class: "row", style: "margin-top:10px"}, h("button", {class: "btn", disabled: S.job.running, onclick: () => runTask("backup")}, "Back up now"))));
+}
+
+async function runTask(task) { try { await api("/api/run", {task}); watchJob(); } catch (e) { alert(e.message); } }
+async function setSchedule(on) { try { S = await api("/api/schedule", {on}); draw(); } catch (e) { alert(e.message); } }
+
+function watchJob() {
+  clearInterval(jobTimer);
+  const tick = async () => {
+    const j = await api("/api/job").catch(() => null); if (!j) return; const strip = $("#strip");
+    if (j.running) { strip.hidden = false; strip.replaceChildren(h("div", {class: "spin"}), h("div", {}, h("strong", {}, ({mail: "Checking mail… ", upload: "Uploading… "})[j.task] || "Backing up… "), h("span", {class: "muted"}, j.lines.length ? j.lines[j.lines.length - 1] : ""))); }
+    else {
+      clearInterval(jobTimer); jobTimer = null;
+      if (j.result) { strip.hidden = false; strip.replaceChildren(chip(j.result.ok ? "Done" : "Problem", j.result.ok ? "good" : "bad"), h("div", {style: "white-space:pre-wrap;flex:1"}, j.result.text), h("button", {class: "btn", onclick: () => { strip.hidden = true; }}, "Dismiss")); }
+      await refresh();
+    }
+  };
+  jobTimer = setInterval(tick, 1200); tick();
+}
+
+// ---------------------------------------------------------------- accounts
+function accounts(main) {
+  main.append(h("div", {class: "row", style: "justify-content:space-between"}, h("div", {}, h("h1", {}, "Accounts"), h("p", {class: "sub"}, "Email accounts and mail apps FileKeeper reads. It only ever reads your mail.")), h("button", {class: "btn primary", onclick: addDialog}, "Add account")));
+  if (!S.accounts.length) main.append(h("div", {class: "card muted"}, "No accounts yet."));
+  for (const a of S.accounts) main.append(h("div", {class: "card"}, h("div", {class: "row", style: "justify-content:space-between"},
+    h("div", {}, h("strong", {}, a.name), " ", a.enabled ? null : chip("paused", "off"), h("div", {class: "muted small"}, ({imap: "Email account", outlook: "Outlook", applemail: "Apple Mail app", folder: "Folder of mail files"})[a.provider] + " · " + a.label),
+      h("div", {class: "small", style: "margin-top:6px"}, a.last ? (a.last.status === "ok" ? "Checked " + a.last.when : h("span", {class: "err"}, a.last.error)) : "Not checked yet")),
+    h("div", {class: "row"}, a.provider === "imap" ? h("button", {class: "btn", onclick: () => passwordDialog(a)}, "New password") : null,
+      h("button", {class: "btn", onclick: async () => { await api("/api/account/enabled", {name: a.name, enabled: !a.enabled}); refresh(); }}, a.enabled ? "Pause" : "Resume"),
+      h("button", {class: "btn danger", onclick: async () => { if (confirm("Remove " + a.name + "? Files already saved are kept.")) { await api("/api/account/remove", {name: a.name}); refresh(); } }}, "Remove")))));
+}
+
+const HELP = {
+  gmail: ["Gmail needs an app password, not your normal password.", "https://myaccount.google.com/apppasswords", "Turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords."],
+  icloud: ["iCloud needs an app-specific password.", "https://account.apple.com", "account.apple.com → Sign-In and Security → App-Specific Passwords."],
+  yahoo: ["Yahoo needs an app password.", "https://login.yahoo.com/account/security", "Account security → Generate app password."],
+  aol: ["AOL needs an app password.", "https://login.aol.com/account/security", "Account security → Generate app password."],
+  fastmail: ["Fastmail needs an app password.", "https://app.fastmail.com/settings/security/devices", "Settings → Privacy & Security → Manage app passwords (choose IMAP)."],
+};
+function modal(content) { const m = $("#modal"); m.hidden = false; m.replaceChildren(h("div", {class: "dim", onclick: (e) => { if (e.target.className === "dim") closeModal(); }}, h("div", {class: "dialog"}, content))); }
+function closeModal() { $("#modal").hidden = true; $("#modal").replaceChildren(); }
+
+function addDialog() {
+  modal([h("h2", {}, "Add an account"), ...S.providers.map(p => h("button", {class: "btn provider", onclick: () => addForm(p)}, p.label)), h("div", {class: "row"}, h("button", {class: "btn", onclick: closeModal}, "Cancel"))]);
+}
+function field(label, input, hint) { return [h("label", {}, label), input, hint ? h("div", {class: "hint"}, hint) : null]; }
+function addForm(p) {
+  const err = h("div", {class: "err"}), busy = h("span", {class: "muted"}); const submit = h("button", {class: "btn primary"}, "Add account");
+  const run = (fn) => async () => { err.textContent = ""; submit.disabled = true; busy.textContent = " Checking…"; try { await fn(); } catch (e) { err.textContent = e.message; } finally { submit.disabled = false; busy.textContent = ""; } };
+  const done = async (note) => { closeModal(); await refresh(); if (note) alert(note); };
+  const back = h("button", {class: "btn", onclick: addDialog}, "Back"); let body = [];
+  if (p.kind === "password") {
+    const email = h("input", {type: "text", placeholder: "you@example.com"}), pw = h("input", {type: "password"}), host = h("input", {type: "text", placeholder: "imap.example.com"}), help = HELP[p.id];
+    body = [help ? h("p", {class: "muted"}, help[0], " ", h("a", {href: help[1], target: "_blank", rel: "noopener"}, "Open the page"), h("br"), help[2]) : h("p", {class: "muted"}, "Use the account's IMAP server and an app password if it offers one."),
+      field("Email address", email), p.id === "other" ? field("Mail server", host) : null, field("App password", pw, "Stored in " + (S.platform === "win32" ? "Windows Credential Manager" : S.platform === "darwin" ? "the macOS Keychain" : "your system keychain") + ", never in the settings file.")];
+    submit.addEventListener("click", run(async () => { const r = await api("/api/account/imap", {kind: p.id, email: email.value, password: pw.value, host: host.value}); await done("Connected. Scanning: " + r.scanning.join(", ")); }));
+  } else if (p.id === "outlook") {
+    const email = h("input", {type: "text"}), cid = h("input", {type: "text", placeholder: "12345678-abcd-…"}), code = h("div");
+    body = [h("p", {class: "muted"}, "Microsoft doesn't allow passwords for Outlook mail, so FileKeeper signs in with a code. That needs a free one-time \"app registration\" (about 5 minutes; the README explains each step):"),
+      h("ol", {class: "muted"}, h("li", {}, "Go to entra.microsoft.com → App registrations → New registration. Name it FileKeeper; allow personal Microsoft accounts."), h("li", {}, "Redirect URI: Public client/native → https://login.microsoftonline.com/common/oauth2/nativeclient"), h("li", {}, "Authentication → Allow public client flows = Yes."), h("li", {}, "API permissions → Microsoft Graph → Delegated → Mail.Read."), h("li", {}, "Copy the Application (client) ID.")),
+      field("Outlook email address", email), field("Application (client) ID", cid), code];
+    submit.addEventListener("click", run(async () => {
+      const r = await api("/api/account/outlook", {email: email.value, client_id: cid.value});
+      code.replaceChildren(h("p", {}, "Open ", h("a", {href: r.url, target: "_blank", rel: "noopener"}, r.url), " and enter this code:"), h("div", {class: "code"}, r.code), h("p", {class: "muted"}, "Waiting for you to sign in…"));
+      for (;;) { await new Promise(res => setTimeout(res, 2000)); const s = await api("/api/outlook"); if (s.status === "ok") return done(s.message); if (s.status === "error") throw new Error(s.message); }
+    }));
+  } else if (p.id === "applemail") {
+    const sel = h("select", {}, h("option", {value: ""}, "All accounts in Mail")); const note = h("p", {class: "muted"}, "Reads the mail Apple Mail has already downloaded; there is nothing to sign in to. In Mail → Settings → Accounts, set Download Attachments to All. macOS may need Full Disk Access first (see Overview after adding).");
+    api("/api/applemail").then(list => list.forEach(a => sel.append(h("option", {value: a.id}, a.label)))).catch(e => note.append(h("div", {class: "err"}, e.message)));
+    body = [note, field("Which account?", sel)]; submit.addEventListener("click", run(async () => { const r = await api("/api/account/local", {kind: "applemail", account_id: sel.value}); await done(r.found.length ? "Found " + r.found.join(", ") : "Added. No messages found yet."); }));
+  } else {
+    const path = h("input", {type: "text", placeholder: p.id === "thunderbird" ? "Thunderbird ImapMail or Mail folder" : "Folder with .eml / .emlx / .mbox files"});
+    body = [h("p", {class: "muted"}, p.id === "thunderbird" ? "Reads mail Thunderbird has already downloaded." : "Looks through the folder and its subfolders. Junk, Trash, Drafts and Sent are skipped."),
+      p.id === "thunderbird" && S.thunderbird.length ? [h("label", {}, "Found on this computer"), ...S.thunderbird.map(t => h("button", {class: "btn provider", onclick: () => { path.value = t; }}, t))] : null, field("Folder", path)];
+    submit.addEventListener("click", run(async () => { const r = await api("/api/account/local", {kind: p.id, path: path.value}); await done(r.found.length ? "Found " + r.found.join(", ") : "Added. No messages found yet."); }));
+  }
+  modal([h("h2", {}, p.label), ...body, err, h("div", {class: "row", style: "margin-top:16px"}, back, submit, busy)]);
+}
+function passwordDialog(a) {
+  const pw = h("input", {type: "password"}), err = h("div", {class: "err"});
+  modal([h("h2", {}, "New password for " + a.name), ...field("App password", pw), err, h("div", {class: "row", style: "margin-top:16px"}, h("button", {class: "btn", onclick: closeModal}, "Cancel"),
+    h("button", {class: "btn primary", onclick: async () => { try { await api("/api/account/password", {name: a.name, password: pw.value}); closeModal(); refresh(); } catch (e) { err.textContent = e.message; } }}, "Save"))]);
+}
+
+// ---------------------------------------------------------------- uploads
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+function uploads(main) {
+  const any = S.uploads.some(u => u.enabled);
+  main.append(h("div", {class: "row", style: "justify-content:space-between"}, h("div", {}, h("h1", {}, "Uploads"),
+    h("p", {class: "sub"}, "Every saved file is also copied to each place below. Nothing is ever deleted there, and files held for safety are never sent.")),
+    h("div", {class: "row"}, h("button", {class: "btn", disabled: !any || S.job.running, onclick: () => runTask("upload")}, "Upload now"), h("button", {class: "btn primary", onclick: uploadDialog}, "Add destination"))));
+  if (!S.uploads.length) main.append(h("div", {class: "card muted"}, "No destinations yet. You can add as many as you like: Google Drive, OneDrive, Dropbox, MediaFire, Box, MEGA, a folder or drive, and more."));
+  for (const u of S.uploads) {
+    const p = S.upload_providers.find(x => x.id === u.provider), canReconnect = u.kind !== "folder";
+    main.append(h("div", {class: "card"}, h("div", {class: "row", style: "justify-content:space-between"},
+      h("div", {}, h("strong", {}, u.name), " ", u.enabled ? null : chip("paused", "off"), h("div", {class: "muted small"}, u.label),
+        h("div", {class: "small", style: "margin-top:6px"}, !u.last ? "Nothing sent yet" : u.last.status === "ok" ? "Up to date · checked " + u.last.when + " · " + u.sent_total + " file(s) sent in total" : u.last.status === "skipped" ? "Skipped " + u.last.when + " (" + (u.last.error || "not connected") + ")" : h("span", {class: "err"}, u.last.error || "The last attempt failed"))),
+      h("div", {class: "row"}, canReconnect && u.last && !["ok", "skipped"].includes(u.last.status) ? h("button", {class: "btn primary", onclick: () => reconnectDialog(u, p)}, "Reconnect") : null,
+        canReconnect ? h("button", {class: "btn", onclick: () => reconnectDialog(u, p)}, "Sign in again") : null,
+        h("button", {class: "btn", onclick: async () => { await api("/api/upload/enabled", {name: u.name, enabled: !u.enabled}); refresh(); }}, u.enabled ? "Pause" : "Resume"),
+        h("button", {class: "btn danger", onclick: async () => { if (confirm("Remove " + u.name + "? Files already uploaded stay where they are.")) { await api("/api/upload/remove", {name: u.name}); refresh(); } }}, "Remove")))));
+  }
+}
+function uploadDialog() {
+  modal([h("h2", {}, "Add an upload destination"), ...S.upload_providers.map(p => h("button", {class: "btn provider", onclick: () => uploadForm(p)}, p.label)),
+    h("div", {class: "row"}, h("button", {class: "btn", onclick: closeModal}, "Cancel"))]);
+}
+function fieldInput(f) {
+  if (f.options) return h("select", {}, ...f.options.map(o => h("option", {value: o}, o)));
+  return h("input", {type: f.secret ? "password" : "text", placeholder: f.hint && !f.secret ? f.hint : ""});
+}
+function readFields(p, inputs) { const v = {}; for (const f of (p.fields || [])) v[f.key] = inputs[f.key].value; return v; }
+async function waitForSignin(box) {
+  let shown = false;
+  for (;;) {
+    await sleep(1500); const s = await api("/api/upload/signin");
+    if (s.url && !shown && /^http:\/\/127\.0\.0\.1:\d+\//.test(s.url)) { shown = true; box.replaceChildren(h("p", {class: "muted"}, "A browser window should have opened. If it didn't, ", h("a", {href: s.url, target: "_blank", rel: "noopener"}, "open the sign-in page"), ". Waiting for you to finish…")); }
+    if (s.status === "ok") return s;
+    if (s.status === "error") throw new Error(s.message);
+  }
+}
+function uploadForm(p) {
+  const err = h("div", {class: "err"}), busy = h("span", {class: "muted"}), box = h("div"), submit = h("button", {class: "btn primary"}, p.auth === "oauth" ? "Sign in" : "Connect");
+  const inputs = {}, body = [p.note ? h("p", {class: "muted"}, p.note) : null];
+  if (p.auth === "folder") { inputs.folder = h("input", {type: "text", placeholder: S.platform === "win32" ? "D:\\Backups\\Attachments" : "/Volumes/My Drive/Attachments"}); body.push(field("Folder", inputs.folder)); }
+  for (const f of (p.fields || [])) { inputs[f.key] = fieldInput(f); body.push(field(f.label, inputs[f.key], f.hint && f.secret ? f.hint : null)); }
+  const path = h("input", {type: "text", value: p.path || "", placeholder: p.path_hint || ""});
+  if (p.kind !== "folder") body.push(field(p.path_required ? "Bucket and folder" : "Folder inside " + (p.short || p.label.split(" (")[0]), path, p.path_hint ? "For example " + p.path_hint : "Created for you if it doesn't exist."));
+  const include = h("input", {type: "checkbox"}); include.checked = true;
+  body.push(h("div", {class: "row", style: "margin-top:14px"}, include, h("span", {}, "Also upload the files I've already saved")));
+  submit.addEventListener("click", async () => {
+    err.textContent = ""; submit.disabled = true; busy.textContent = p.auth === "oauth" ? " Opening the sign-in…" : " Connecting…";
+    try {
+      const payload = {provider: p.id, path: path.value, include_existing: include.checked, values: p.auth === "folder" ? {folder: inputs.folder.value} : readFields(p, inputs)};
+      if (p.auth === "oauth") { await api("/api/upload/signin", payload); await waitForSignin(box); } else await api("/api/upload/add", payload);
+      closeModal(); await refresh();
+    } catch (e) { err.textContent = e.message; } finally { submit.disabled = false; busy.textContent = ""; }
+  });
+  modal([h("h2", {}, p.label), ...body, box, err, h("div", {class: "row", style: "margin-top:16px"}, h("button", {class: "btn", onclick: uploadDialog}, "Back"), submit, busy)]);
+}
+function reconnectDialog(u, p) {
+  const err = h("div", {class: "err"}), box = h("div"), busy = h("span", {class: "muted"}), inputs = {}, body = [];
+  const fields = u.kind === "mediafire" ? (p ? p.fields.filter(f => ["password", "api_key"].includes(f.key)) : []) : (p && p.auth === "fields" ? p.fields : []);
+  for (const f of fields) { inputs[f.key] = fieldInput(f); body.push(field(f.label, inputs[f.key])); }
+  if (!fields.length) body.push(h("p", {class: "muted"}, "A browser window will open so you can sign in again."));
+  const go = h("button", {class: "btn primary"}, fields.length ? "Save" : "Sign in");
+  go.addEventListener("click", async () => {
+    err.textContent = ""; go.disabled = true; busy.textContent = " Working…";
+    try { const r = await api("/api/upload/reconnect", {name: u.name, values: readFields({fields}, inputs)}); if (r.status === "waiting") await waitForSignin(box); closeModal(); await refresh(); }
+    catch (e) { err.textContent = e.message; } finally { go.disabled = false; busy.textContent = ""; }
+  });
+  modal([h("h2", {}, "Sign in again: " + u.name), ...body, box, err, h("div", {class: "row", style: "margin-top:16px"}, h("button", {class: "btn", onclick: closeModal}, "Cancel"), go, busy)]);
+}
+
+// ---------------------------------------------------------------- safety
+async function safety(main) {
+  const sf = S.safety;
+  const susp = h("select", {}, ...[["quarantine", "Hold it in the quarantine folder"], ["block", "Don't save it at all"], ["allow", "Save it normally (not recommended)"]].map(([v, t]) => h("option", {value: v, selected: v === sf.on_suspicious}, t)));
+  const dang = h("select", {}, ...[["block", "Don't save it at all"], ["quarantine", "Keep a copy in the quarantine folder"]].map(([v, t]) => h("option", {value: v, selected: v === sf.on_dangerous}, t)));
+  const trusted = h("textarea", {placeholder: "irs.gov\n*@myschool.edu"}); trusted.value = sf.trusted_senders.join("\n");
+  const auth = h("input", {type: "checkbox"}); auth.checked = sf.check_sender_auth; const note = h("span", {class: "muted"});
+  main.append(h("h1", {}, "Safety"), h("p", {class: "sub"}, "Every attachment is checked before it is saved. Nothing is ever opened or run."),
+    h("div", {class: "card"}, h("h2", {}, "What to do with…"),
+      h("label", {}, "Dangerous files (programs, scripts, disguised files such as invoice.pdf.exe)"), dang,
+      h("label", {}, "Suspicious files (macros, password-protected zips, HTML pages, forged senders)"), susp,
+      h("label", {}, "Trusted senders"), trusted, h("div", {class: "hint"}, "One per line: an address, a domain (irs.gov) or a pattern (*@school.edu). Trusted senders skip the suspicious checks, never the dangerous ones, and lose that trust if their email fails authentication."),
+      h("div", {class: "row", style: "margin-top:6px"}, auth, h("span", {}, "Hold files from senders that fail email authentication (possible forgery)")),
+      h("div", {class: "hint"}, sf.clamav_found ? "ClamAV is installed and will also be used (" + sf.clamav_found + ")." : "Optional: install ClamAV to add virus-signature scanning (brew install clamav, or clamav.net)."),
+      h("div", {class: "row", style: "margin-top:14px"}, h("button", {class: "btn primary", onclick: async () => {
+        try { S = await api("/api/settings", {safety: {on_dangerous: dang.value, on_suspicious: susp.value, trusted_senders: trusted.value.split("\n"), check_sender_auth: auth.checked}}); note.textContent = "Saved."; drawNav(); } catch (e) { note.textContent = e.message; }
+      }}, "Save"), note)));
+  const box = h("div", {class: "card"}, h("h2", {}, "Held and blocked files"), h("p", {class: "muted"}, "Held files are in " + sf.quarantine_folder + " with “.unsafe” added to their names so they can't be opened by accident.")); main.append(box);
+  let items = []; try { items = await api("/api/unsafe"); } catch (e) { box.append(h("div", {class: "err"}, e.message)); return; }
+  if (!items.length) { box.append(h("p", {class: "muted"}, "Nothing has been blocked or held yet.")); return; }
+  box.append(h("table", {}, h("thead", {}, h("tr", {}, ["File", "From", "Why", ""].map(t => h("th", {}, t)))), h("tbody", {}, items.map(i => h("tr", {},
+    h("td", {}, h("strong", {}, i.filename), h("div", {class: "small"}, chip({block: "blocked", quarantine: "held", released: "kept"}[i.action] || i.action, i.action === "block" ? "bad" : i.action === "released" ? "good" : "warn"), " ", h("span", {class: "muted"}, i.when))),
+    h("td", {}, i.sender, h("div", {class: "muted small"}, i.subject)), h("td", {class: "reasons small"}, i.reasons),
+    h("td", {class: "nowrap"}, i.can_release ? h("button", {class: "btn", onclick: async () => { if (confirm("Keep " + i.filename + "? Only do this if you know who sent it and expected it.")) { try { const r = await api("/api/release", {id: i.id}); alert("Moved to " + r.path); safety2(); } catch (e) { alert(e.message); } } }}, "Keep it") : null))))));
+}
+function safety2() { refresh(); }
+
+// ---------------------------------------------------------------- settings
+function settings(main) {
+  const root = h("input", {type: "text", value: S.root}), every = h("input", {type: "number", min: 5, value: S.interval_minutes}), look = h("input", {type: "number", min: 0, value: S.lookback_days});
+  const notify = h("input", {type: "checkbox"}); notify.checked = S.notify_on_error; const note = h("span", {class: "muted"});
+  const key = h("input", {type: "password", placeholder: S.ai.has_key ? "A key is stored" : "sk-ant-…"}), ainote = h("div", {class: "err"});
+  main.append(h("h1", {}, "Settings"), h("p", {class: "sub"}, "Settings file: " + S.config_path),
+    h("div", {class: "card"}, ...field("Save attachments in", root, "A full folder path. Files already saved stay where they are."), ...field("Check for new mail every (minutes)", every), ...field("First check looks back (days, 0 = all mail)", look, "Only used the first time an account is checked."),
+      h("div", {class: "row", style: "margin-top:14px"}, notify, h("span", {}, "Notify me when something needs attention")),
+      h("div", {class: "row", style: "margin-top:14px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {root: root.value, interval_minutes: +every.value, lookback_days: +look.value, notify_on_error: notify.checked}); note.textContent = "Saved."; } catch (e) { note.textContent = e.message; } }}, "Save"), note)),
+    h("div", {class: "card"}, h("h2", {}, "AI sorting (optional)"), h("p", {class: "muted"}, "Claude can sort files that none of your rules match into folders like Receipts or School. It sees only the sender, subject, file names and the first few lines of text, never the files. It needs an Anthropic API key and is paid per use."),
+      h("div", {class: "row"}, h("strong", {}, S.ai.enabled ? "On (" + S.ai.model + ")" : "Off")), ...field("API key", key), ainote,
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/ai", {enabled: true, key: key.value}); draw(); } catch (e) { ainote.textContent = e.message; } }}, S.ai.enabled ? "Update key" : "Turn on"),
+        S.ai.enabled ? h("button", {class: "btn", onclick: async () => { S = await api("/api/ai", {enabled: false}); draw(); }}, "Turn off") : null)));
+}
+
+// ---------------------------------------------------------------- activity
+async function activity(main) {
+  main.append(h("h1", {}, "Activity"), h("p", {class: "sub"}, "The most recent log lines."));
+  const pre = h("pre", {}, "Loading…"); main.append(h("div", {class: "card"}, pre, h("div", {class: "row", style: "margin-top:10px"}, h("button", {class: "btn", onclick: () => activity2(pre)}, "Refresh"))));
+  activity2(pre);
+}
+async function activity2(pre) { try { const r = await api("/api/log?lines=300"); pre.textContent = r.text || "Nothing logged yet."; pre.scrollTop = pre.scrollHeight; } catch (e) { pre.textContent = e.message; } }
+
+// ---------------------------------------------------------------- start
+setInterval(() => api("/api/ping").catch(() => {}), 5000);
+window.addEventListener("pagehide", () => {});
+(async () => {
+  try { await api("/api/ping"); await refresh(); if (S.job && S.job.running) watchJob(); }
+  catch (e) { document.body.replaceChildren(h("main", {}, h("h1", {}, "Can't reach FileKeeper"), h("p", {class: "sub"}, e.message))); }
+  setInterval(async () => {   // keep the overview fresh, but never redraw over something being typed
+    if (!(S && S.configured) || page !== "overview" || !$("#modal").hidden || S.job.running) return;
+    try { const fresh = await api("/api/state"); if (JSON.stringify(fresh) !== JSON.stringify(S)) { S = fresh; draw(); } } catch (e) {}
+  }, 8000);
+})();
+</script>
+</body>
+</html>
