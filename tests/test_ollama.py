@@ -145,5 +145,5 @@ def test_window_turns_it_on_and_lists_models(ollama, tmp_path):
     assert snap["ai"]["has_key"] is False
     with pytest.raises(UserError, match="ollama pull"):
         ctl.set_ai(True, provider="ollama", model="missing:7b")
-    with pytest.raises(UserError, match="Claude or a model"):
+    with pytest.raises(UserError, match="Claude, ChatGPT or a model"):
         ctl.set_ai(True, provider="other")

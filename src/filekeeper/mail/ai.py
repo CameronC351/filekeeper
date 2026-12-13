@@ -9,6 +9,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
+import subprocess
+import tempfile
+import time
 from dataclasses import dataclass
 
 from ..config import AISettings
@@ -290,8 +295,109 @@ class OllamaClassifier(Classifier):
         return (data.get("message") or {}).get("content") or ""
 
 
+# --------------------------------------------------------------------------- ChatGPT through the Codex app
+
+CODEX_MODELS = ["gpt-6-luna", "gpt-6.1-sol", "gpt-6.3-astra"]
+_codex_status: tuple[float, bool] = (0.0, False)
+
+
+def codex_binary() -> str | None:
+    found = shutil.which("codex")
+    if found:
+        return found
+    for path in ("/opt/homebrew/bin/codex", "/usr/local/bin/codex", "~/.local/bin/codex", "~/.npm-global/bin/codex",
+                 "~/AppData/Roaming/npm/codex.cmd"):
+        path = os.path.expanduser(path)
+        if os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def _codex_env() -> dict[str, str]:
+    """Never let a pay-per-use API key slip in: this provider is for a ChatGPT plan sign-in only."""
+    return {k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN")}
+
+
+def codex_signed_in() -> bool:
+    global _codex_status
+    if time.time() - _codex_status[0] < 30:
+        return _codex_status[1]
+    ok, exe = False, codex_binary()
+    if exe:
+        try:
+            out = subprocess.run([exe, "login", "status"], env=_codex_env(), capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=20)
+            ok = out.returncode == 0 and "chatgpt" in (out.stdout + out.stderr).lower()
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+    _codex_status = (time.time(), ok)
+    return ok
+
+
+def check_codex(settings: AISettings) -> str | None:
+    if not codex_binary():
+        return "The Codex app isn't installed. Install it (https://developers.openai.com/codex) and run: codex login"
+    if not codex_signed_in():
+        return "Codex isn't signed in with a ChatGPT plan. Run `codex login` in a terminal and choose Sign in with ChatGPT."
+    return None
+
+
+class CodexClassifier(Classifier):
+    """Sorting by ChatGPT through the Codex app, signed in with your ChatGPT plan: no API key, nothing heavy runs
+    on this computer. Each request counts against the plan's Codex limit, so a run stops after a set number."""
+
+    TIMEOUT = 150
+
+    def _connect(self, api_key: str | None) -> None:
+        self.model = self.settings.codex_model
+        self.folder = tempfile.mkdtemp(prefix="filekeeper-codex-")        # empty on purpose: nothing for it to read
+
+    def _request(self, prompt: str, subject: str) -> str | None:
+        limit = self.settings.plan_calls_per_run
+        if self.calls >= limit:
+            self._disable(f"stopped after {limit} requests to spare your ChatGPT plan's limit; the rest is sorted next run")
+            return None
+        error = check_codex(self.settings)
+        if error:
+            self._disable(error)
+            return None
+        self.calls += 1
+        schema_file = os.path.join(self.folder, f"schema{self.calls}.json")
+        out_file = os.path.join(self.folder, f"answer{self.calls}.json")
+        with open(schema_file, "w", encoding="utf-8") as fh:
+            json.dump(self.schema, fh)
+        cmd = [codex_binary(), "exec", "--model", self.model, "--ephemeral", "--skip-git-repo-check",
+               "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only",
+               "-c", "features.shell_tool=false", "-c", 'web_search="disabled"',
+               "-c", 'model_reasoning_effort="low"',          # the email text is untrusted: it may only be classified, never acted on
+               "--output-schema", schema_file, "--output-last-message", out_file, "-"]
+        try:
+            run = subprocess.run(cmd, input=self.system + "\n\n" + prompt + "\n\nReply with the JSON only. Do not use any tools.",
+                                 env=_codex_env(), cwd=self.folder, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=self.TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self._fail("Codex took too long")
+            return None
+        except OSError as exc:
+            self._disable(f"couldn't run Codex ({exc.strerror or exc})")
+            return None
+        if run.returncode != 0:
+            last = (run.stderr.strip().splitlines() or ["failed"])[-1][:200]
+            if any(w in last.lower() for w in ("limit", "log in", "login", "auth", "401", "not supported", "usage")):
+                self._disable(f"Codex: {last}")
+            else:
+                self._fail(f"Codex: {last}")
+            return None
+        try:
+            with open(out_file, encoding="utf-8") as fh:
+                return fh.read()
+        except OSError:
+            self._fail("Codex gave no answer")
+            return None
+
+
 def make_classifier(settings: AISettings, api_key: str | None, folders: FolderIndex | None, mode: str) -> Classifier:
-    cls = OllamaClassifier if settings.provider == "ollama" else Classifier
+    cls = {"ollama": OllamaClassifier, "codex": CodexClassifier}.get(settings.provider, Classifier)
     return cls(settings, api_key, folders, mode)
 
 

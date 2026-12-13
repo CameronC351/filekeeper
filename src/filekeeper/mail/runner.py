@@ -105,7 +105,7 @@ class MailRun:
             self.folders = FolderIndex(cfg.mail.root, cfg.safety.quarantine_folder, skip_names=names)
         if cfg.ai.enabled and use_ai:
             key = secrets.anthropic_key()
-            if cfg.ai.provider == "ollama":
+            if cfg.ai.provider in ("ollama", "codex"):
                 self.classifier = make_classifier(cfg.ai, None, self.folders, self.mode)
             elif key:
                 self.classifier = make_classifier(cfg.ai, key, self.folders, self.mode)

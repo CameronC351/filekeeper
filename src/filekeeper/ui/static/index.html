@@ -348,11 +348,14 @@ function settings(main) {
   const root = h("input", {type: "text", value: S.root}), every = h("input", {type: "number", min: 5, value: S.interval_minutes}), look = h("input", {type: "number", min: 0, value: S.lookback_days});
   const notify = h("input", {type: "checkbox"}); notify.checked = S.notify_on_error; const note = h("span", {class: "muted"});
   const key = h("input", {type: "password", placeholder: S.ai.has_key ? "A key is stored" : "sk-ant-…"}), ainote = h("div", {class: "err"});
-  const prov = h("select", {}, ...[["ollama", "A free model on this computer (Ollama), no key"], ["anthropic", "Claude (API key, paid per use)"]].map(([v, t]) => h("option", {value: v, selected: v === (S.ai.enabled ? S.ai.provider : "ollama")}, t)));
+  const prov = h("select", {}, ...[["codex", "ChatGPT through Codex, on your ChatGPT plan (no key)"], ["ollama", "A free model on this computer (Ollama), no key"], ["anthropic", "Claude (API key, paid per use)"]].map(([v, t]) => h("option", {value: v, selected: v === (S.ai.enabled ? S.ai.provider : "codex")}, t)));
   const omodel = h("select", {}, h("option", {value: S.ai.ollama_model}, S.ai.ollama_model));
+  const cmodel = h("select", {}, ...S.ai.codex_models.map(m => h("option", {value: m, selected: m === S.ai.codex_model}, m)));
+  const chelp = h("div", {class: "muted small"}, "Uses the Codex app on this computer, signed in with ChatGPT (run codex login once). Nothing heavy runs here. Each email uses a little of your plan's Codex limit, so a run stops after 100 requests and carries on next time.");
+  const extra = () => prov.value === "codex" ? [...field("Model", cmodel), chelp] : prov.value === "ollama" ? [...field("Model", omodel), aihelp] : field("API key", key);
   const aihelp = h("div", {class: "muted small"}, "Looking for Ollama…");
   prov.onchange = () => { aiExtraSwap(); };
-  const aiExtraSwap = () => { const box = document.getElementById("aiExtra"); box.replaceChildren(...(prov.value === "ollama" ? [...field("Model", omodel), aihelp] : field("API key", key))); };
+  const aiExtraSwap = () => { const box = document.getElementById("aiExtra"); box.replaceChildren(...extra()); };
   api("/api/ai/models").then(r => { if (r.error) { aihelp.textContent = r.error; return; } omodel.replaceChildren(...r.models.map(m => h("option", {value: m, selected: m === S.ai.ollama_model}, m))); aihelp.textContent = r.models.length ? "Free and private: this runs on your computer, so keep Ollama running. Bigger models sort better but are slower." : "Ollama is running but has no models yet. Run: ollama pull gemma3:12b"; }).catch(() => {});
   const umode = h("select", {}, ...[["notify", "Tell me, and I'll choose when to update"], ["auto", "Update automatically (when the window is closed)"], ["off", "Never check"]].map(([v, t]) => h("option", {value: v, selected: v === S.updates.mode}, t)));
   const uchan = h("select", {}, ...[["stable", "Stable versions only"], ["beta", "Also try beta versions"]].map(([v, t]) => h("option", {value: v, selected: v === S.updates.channel}, t)));
@@ -375,9 +378,9 @@ function settings(main) {
       h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn", onclick: async () => { ustatus.textContent = "Checking…"; await loadUpdate(true); }}, "Check now"),
         h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {updates: {mode: umode.value, channel: uchan.value}}); unote.textContent = "Saved."; await loadUpdate(true); } catch (e) { unote.textContent = e.message; } }}, "Save"), unote)),
     h("div", {class: "card"}, h("h2", {}, "AI sorting (optional)"), h("p", {class: "muted"}, "AI can sort files that none of your rules match, choosing one of your existing folders or starting a new one. It sees only the sender, subject, file names and the first few lines of text, never the files."),
-      h("div", {class: "row"}, h("strong", {}, S.ai.enabled ? "On (" + (S.ai.provider === "ollama" ? S.ai.ollama_model + ", on this computer" : S.ai.model) + ")" : "Off")),
-      ...field("Which AI", prov), h("div", {id: "aiExtra"}, ...(prov.value === "ollama" ? [...field("Model", omodel), aihelp] : field("API key", key))), ainote,
-      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/ai", {enabled: true, provider: prov.value, key: key.value, model: omodel.value}); draw(); } catch (e) { ainote.textContent = e.message; } }}, S.ai.enabled ? "Update" : "Turn on"),
+      h("div", {class: "row"}, h("strong", {}, S.ai.enabled ? "On (" + (S.ai.provider === "ollama" ? S.ai.ollama_model + ", on this computer" : S.ai.provider === "codex" ? "ChatGPT " + S.ai.codex_model + ", your plan" : S.ai.model) + ")" : "Off")),
+      ...field("Which AI", prov), h("div", {id: "aiExtra"}, ...extra()), ainote,
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/ai", {enabled: true, provider: prov.value, key: key.value, model: prov.value === "codex" ? cmodel.value : omodel.value}); draw(); } catch (e) { ainote.textContent = e.message; } }}, S.ai.enabled ? "Update" : "Turn on"),
         S.ai.enabled ? h("button", {class: "btn", onclick: async () => { S = await api("/api/ai", {enabled: false}); draw(); }}, "Turn off") : null)));
 }
 

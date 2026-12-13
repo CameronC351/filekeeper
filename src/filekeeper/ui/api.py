@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import __version__, backup, config, paths, scheduler, secrets
 from .. import updater
+from ..mail.ai import CODEX_MODELS
 from ..mail.folders import FolderIndex
 from .. import uploads as uploads_mod
 from ..backup import BackupError
@@ -235,7 +236,8 @@ class Controller:
                 "quarantine_folder": str(cfg.mail.root / cfg.safety.quarantine_folder),
             },
             "ai": {"enabled": cfg.ai.enabled, "has_key": bool(secrets.anthropic_key()), "model": cfg.ai.model,
-                   "provider": cfg.ai.provider, "ollama_model": cfg.ai.ollama_model},
+                   "provider": cfg.ai.provider, "ollama_model": cfg.ai.ollama_model, "codex_model": cfg.ai.codex_model,
+                   "codex_models": CODEX_MODELS},
             "schedule": {"supported": scheduler.supported() is None, "problem": scheduler.supported(),
                          "tasks": scheduler.status() if scheduler.supported() is None else {}},
             "thunderbird": [str(p) for p in _thunderbird()],
@@ -708,8 +710,22 @@ class Controller:
                model: str | None = None) -> dict:
         cfg = self._cfg()
         provider = provider or cfg.ai.provider
-        if provider not in ("anthropic", "ollama"):
-            raise UserError("Choose Claude or a model on this computer.")
+        if provider not in ("anthropic", "ollama", "codex"):
+            raise UserError("Choose Claude, ChatGPT or a model on this computer.")
+        if enabled and provider == "codex":
+            from ..mail.ai import check_codex
+
+            cfg.ai.codex_model = (model or "").strip() or cfg.ai.codex_model
+            error = check_codex(cfg.ai)
+            if error:
+                raise UserError(error)
+            try:
+                config.set_value(cfg.path, "ai", "codex_model", cfg.ai.codex_model)
+            except ConfigError as exc:
+                raise UserError(str(exc)) from None
+            config.set_value(cfg.path, "ai", "provider", "codex")
+            config.set_value(cfg.path, "ai", "enabled", True)
+            return self.snapshot()
         if enabled and provider == "ollama":
             from ..mail.ai import check_ollama
 

@@ -104,6 +104,8 @@ class AISettings:
     provider: str = "anthropic"                 # anthropic (Claude, needs a key) | ollama (a free model on this computer)
     ollama_model: str = "gemma3:12b"
     ollama_url: str = "http://127.0.0.1:11434"
+    codex_model: str = "gpt-6-luna"             # for provider "codex": ChatGPT through the Codex app, using your plan
+    plan_calls_per_run: int = 100               # codex only: stop after this many requests per run to spare the plan's limit
     categories: list[Category] = field(default_factory=lambda: [Category(n, d) for n, d in DEFAULT_CATEGORIES])
 
 
@@ -468,8 +470,12 @@ def parse(data: dict[str, Any], path: Path | None = None) -> tuple[Config, list[
     ai.provider = a.str("provider", ai.provider)
     ai.ollama_model = a.str("ollama_model", ai.ollama_model)
     ai.ollama_url = a.str("ollama_url", ai.ollama_url)
-    if ai.provider not in ("anthropic", "ollama"):
-        raise ConfigError("ai.provider must be one of: anthropic, ollama")
+    ai.codex_model = a.str("codex_model", ai.codex_model)
+    ai.plan_calls_per_run = int(a.num("plan_calls_per_run", ai.plan_calls_per_run, minimum=1))
+    if ai.provider not in ("anthropic", "ollama", "codex"):
+        raise ConfigError("ai.provider must be one of: anthropic, ollama, codex")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", ai.codex_model):
+        raise ConfigError("ai.codex_model has characters a model name can't have")
     if not re.fullmatch(r"https?://[^\s/]+(?::\d+)?/?", ai.ollama_url):
         raise ConfigError('ai.ollama_url must look like "http://127.0.0.1:11434"')
     cats = a.tables("categories")

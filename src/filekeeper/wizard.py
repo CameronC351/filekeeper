@@ -444,7 +444,23 @@ def setup_ai(cfg: Config) -> bool:
         return False
     how = choose("Which AI should sort?", [
         ("ollama", "A free model on this computer (Ollama), no key needed"),
+        ("codex", "ChatGPT through the Codex app, using your ChatGPT plan (no key, nothing heavy runs here)"),
         ("anthropic", "Claude (needs an Anthropic API key, paid per use)")])
+    if how == "codex":
+        from .mail.ai import CODEX_MODELS, check_codex
+
+        say("Models: " + ", ".join(CODEX_MODELS))
+        cfg.ai.codex_model = ask("Model to use", default=cfg.ai.codex_model)
+        error = check_codex(cfg.ai)
+        if error:
+            fail(error)
+            return False
+        set_key(cfg.path, "ai", "provider", "codex")
+        set_key(cfg.path, "ai", "codex_model", cfg.ai.codex_model)
+        set_key(cfg.path, "ai", "enabled", True)
+        cfg.ai.enabled, cfg.ai.provider = True, "codex"
+        ok("AI sorting is on, using ChatGPT through Codex. Requests count against your plan's Codex limit.")
+        return True
     if how == "ollama":
         from .mail.ai import check_ollama, ollama_models
 

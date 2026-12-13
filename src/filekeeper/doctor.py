@@ -94,7 +94,15 @@ def doctor(open_settings: bool = False) -> int:
                 problems += 1
         except (AuthError, SourceError) as exc:
             bad(f"{label}: {exc}")
-    if cfg.ai.enabled and cfg.ai.provider == "ollama":
+    if cfg.ai.enabled and cfg.ai.provider == "codex":
+        from .mail.ai import check_codex
+
+        error = check_codex(cfg.ai)
+        if error:
+            bad(f"AI sorting: {error}")
+        else:
+            ok(f"AI sorting works (ChatGPT {cfg.ai.codex_model} through Codex, your plan, no key)")
+    elif cfg.ai.enabled and cfg.ai.provider == "ollama":
         from .mail.ai import check_ollama
 
         error = check_ollama(cfg.ai)

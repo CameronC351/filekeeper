@@ -244,7 +244,15 @@ you list must match. Rule actions are `folder`, `skip` and `save_email`.
 
 ### AI sorting
 
-**No key? Use a free model on your own computer.** Install [Ollama](https://ollama.com), run
+**No key? Use your ChatGPT plan through Codex.** Install the [Codex app](https://developers.openai.com/codex),
+run `codex login` and choose *Sign in with ChatGPT*, then pick *ChatGPT through Codex* in Settings → AI
+sorting (or `provider = "codex"` in `[ai]`; `codex_model` is `gpt-6-luna` by default). Nothing heavy
+runs on your computer, and it's usually quicker than a local model. Each email uses a little of your plan's
+Codex limit, so a run stops after `plan_calls_per_run` requests (100 by default) and the rest is sorted
+next time. FileKeeper removes any API key from Codex's environment, so it can only bill your plan, and
+runs it with no shell, no web search and an empty folder, so an email can't make it do anything.
+
+**Or use a free model on your own computer.** Install [Ollama](https://ollama.com), run
 `ollama pull gemma3:12b` (about 8 GB; smaller models such as `llama3.1:8b` work too), then choose
 *A free model on this computer* in Settings → AI sorting, or `provider = "ollama"` in the `[ai]` table
 (`ollama_model`, `ollama_url`). Nothing leaves your computer and it costs nothing. It's somewhat less
