@@ -35,7 +35,8 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}tr:las
 label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=password],input[type=number],select,textarea{width:100%;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 textarea{min-height:70px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .hint{color:var(--muted);font-size:12.5px;margin-top:4px}
-.banner{border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.banner{border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner>span{flex:1 1 260px}.banner .row{flex:none}.banner a{color:inherit;text-decoration:underline;white-space:nowrap}.banner button{white-space:nowrap}
 .banner.good{background:var(--good-bg);color:var(--good)}.banner.warn{background:var(--warn-bg);color:var(--warn)}.banner.bad{background:var(--bad-bg);color:var(--bad)}
 .dim{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:5}
 .dialog{background:var(--card);border-radius:14px;padding:22px 24px;width:min(560px,92vw);max-height:90vh;overflow:auto;border:1px solid var(--line)}
@@ -72,11 +73,28 @@ async function api(path, body) {
   if (!r.ok) throw new Error(data.error || "Something went wrong");
   return data;
 }
-let S = null, page = "overview", jobTimer = null;
+let S = null, U = null, page = "overview", jobTimer = null, updateLater = false;
 const pages = {overview: "Overview", accounts: "Accounts", uploads: "Uploads", safety: "Safety", settings: "Settings", activity: "Activity"};
 
 async function refresh(render = true) { S = await api("/api/state"); if (render) draw(); else drawNav(); }
 function go(p) { page = p; draw(); }
+
+async function loadUpdate(force = false) {
+  try { U = await api("/api/update" + (force ? "?force=1" : "")); } catch (e) { U = {error: e.message}; }
+  if (S && S.configured && (force || page === "overview")) draw();     // don't redraw a page someone may be typing in
+  return U;
+}
+async function installUpdate() {
+  try { await api("/api/update/install", {}); watchJob(); } catch (e) { alert(e.message); }
+}
+function updateBanner() {
+  if (!U || !U.available || U.skipped || updateLater || S.updates.mode === "off") return null;
+  return h("div", {class: "banner good"}, h("span", {}, h("strong", {}, "FileKeeper " + U.latest + " is available"), " (you have " + U.current + "). " + (U.can_install ? "" : (U.install_problem || ""))),
+    h("div", {class: "row"}, U.url ? h("a", {href: U.url, target: "_blank", rel: "noopener"}, "What's new") : null,
+      U.can_install ? h("button", {class: "btn primary", disabled: S.job.running, onclick: installUpdate}, "Update now") : null,
+      h("button", {class: "btn", onclick: () => { updateLater = true; draw(); }}, "Later"),
+      h("button", {class: "btn", onclick: async () => { await api("/api/update/skip", {version: U.latest}); U.skipped = true; draw(); }}, "Skip this version")));
+}
 
 function drawNav() {
   const nav = $("#nav"); nav.replaceChildren(h("div", {class: "brand"}, h("div", {class: "logo"}, "F"), "FileKeeper"));
@@ -95,6 +113,7 @@ function draw() {
   drawNav(); const main = $("#main"); main.replaceChildren();
   if (!S.configured) return welcome(main);
   if (S.config_error) return main.append(h("h1", {}, "The settings file has a problem"), h("div", {class: "card"}, h("pre", {}, S.config_error), h("p", {class: "muted"}, "Fix it in: " + S.config_path)));
+  const banner = updateBanner(); if (banner) main.append(banner);
   ({overview, accounts, uploads, safety, settings, activity})[page](main);
 }
 
@@ -149,9 +168,13 @@ function watchJob() {
   clearInterval(jobTimer);
   const tick = async () => {
     const j = await api("/api/job").catch(() => null); if (!j) return; const strip = $("#strip");
-    if (j.running) { strip.hidden = false; strip.replaceChildren(h("div", {class: "spin"}), h("div", {}, h("strong", {}, ({mail: "Checking mail… ", upload: "Uploading… "})[j.task] || "Backing up… "), h("span", {class: "muted"}, j.lines.length ? j.lines[j.lines.length - 1] : ""))); }
+    if (j.running) { strip.hidden = false; strip.replaceChildren(h("div", {class: "spin"}), h("div", {}, h("strong", {}, ({mail: "Checking mail… ", upload: "Uploading… ", update: "Updating… "})[j.task] || "Backing up… "), h("span", {class: "muted"}, j.lines.length ? j.lines[j.lines.length - 1] : ""))); }
     else {
       clearInterval(jobTimer); jobTimer = null;
+      if (j.task === "update" && j.result && j.result.ok) {
+        document.body.replaceChildren(h("main", {}, h("h1", {}, "Updating FileKeeper…"), h("p", {class: "sub"}, j.result.text + " You can close this window; FileKeeper reopens by itself.")));
+        return;
+      }
       if (j.result) { strip.hidden = false; strip.replaceChildren(chip(j.result.ok ? "Done" : "Problem", j.result.ok ? "good" : "bad"), h("div", {style: "white-space:pre-wrap;flex:1"}, j.result.text), h("button", {class: "btn", onclick: () => { strip.hidden = true; }}, "Dismiss")); }
       await refresh();
     }
@@ -325,10 +348,19 @@ function settings(main) {
   const root = h("input", {type: "text", value: S.root}), every = h("input", {type: "number", min: 5, value: S.interval_minutes}), look = h("input", {type: "number", min: 0, value: S.lookback_days});
   const notify = h("input", {type: "checkbox"}); notify.checked = S.notify_on_error; const note = h("span", {class: "muted"});
   const key = h("input", {type: "password", placeholder: S.ai.has_key ? "A key is stored" : "sk-ant-…"}), ainote = h("div", {class: "err"});
+  const umode = h("select", {}, ...[["notify", "Tell me, and I'll choose when to update"], ["auto", "Update automatically (when the window is closed)"], ["off", "Never check"]].map(([v, t]) => h("option", {value: v, selected: v === S.updates.mode}, t)));
+  const uchan = h("select", {}, ...[["stable", "Stable versions only"], ["beta", "Also try beta versions"]].map(([v, t]) => h("option", {value: v, selected: v === S.updates.channel}, t)));
+  const ustatus = h("div", {class: "muted", style: "margin-top:10px"}, U && U.error ? U.error : U && U.latest ? (U.available ? "Version " + U.latest + " is available." : "You have the newest version.") : "");
+  const unote = h("span", {class: "muted"});
   main.append(h("h1", {}, "Settings"), h("p", {class: "sub"}, "Settings file: " + S.config_path),
     h("div", {class: "card"}, ...field("Save attachments in", root, "A full folder path. Files already saved stay where they are."), ...field("Check for new mail every (minutes)", every), ...field("First check looks back (days, 0 = all mail)", look, "Only used the first time an account is checked."),
       h("div", {class: "row", style: "margin-top:14px"}, notify, h("span", {}, "Notify me when something needs attention")),
       h("div", {class: "row", style: "margin-top:14px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {root: root.value, interval_minutes: +every.value, lookback_days: +look.value, notify_on_error: notify.checked}); note.textContent = "Saved."; } catch (e) { note.textContent = e.message; } }}, "Save"), note)),
+    h("div", {class: "card"}, h("h2", {}, "Updates"), h("div", {}, "You have version " + S.version + "."),
+      S.updates.can_install ? null : h("p", {class: "muted small"}, S.updates.problem),
+      ...field("When a new version comes out", umode), ...field("Versions", uchan), ustatus,
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn", onclick: async () => { ustatus.textContent = "Checking…"; await loadUpdate(true); }}, "Check now"),
+        h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {updates: {mode: umode.value, channel: uchan.value}}); unote.textContent = "Saved."; await loadUpdate(true); } catch (e) { unote.textContent = e.message; } }}, "Save"), unote)),
     h("div", {class: "card"}, h("h2", {}, "AI sorting (optional)"), h("p", {class: "muted"}, "Claude can sort files that none of your rules match into folders like Receipts or School. It sees only the sender, subject, file names and the first few lines of text, never the files. It needs an Anthropic API key and is paid per use."),
       h("div", {class: "row"}, h("strong", {}, S.ai.enabled ? "On (" + S.ai.model + ")" : "Off")), ...field("API key", key), ainote,
       h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/ai", {enabled: true, key: key.value}); draw(); } catch (e) { ainote.textContent = e.message; } }}, S.ai.enabled ? "Update key" : "Turn on"),
@@ -347,7 +379,7 @@ async function activity2(pre) { try { const r = await api("/api/log?lines=300");
 setInterval(() => api("/api/ping").catch(() => {}), 5000);
 window.addEventListener("pagehide", () => {});
 (async () => {
-  try { await api("/api/ping"); await refresh(); if (S.job && S.job.running) watchJob(); }
+  try { await api("/api/ping"); await refresh(); if (S.job && S.job.running) watchJob(); loadUpdate(); }
   catch (e) { document.body.replaceChildren(h("main", {}, h("h1", {}, "Can't reach FileKeeper"), h("p", {class: "sub"}, e.message))); }
   setInterval(async () => {   // keep the overview fresh, but never redraw over something being typed
     if (!(S && S.configured) || page !== "overview" || !$("#modal").hidden || S.job.running) return;

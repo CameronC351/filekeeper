@@ -387,6 +387,27 @@ setting.
   sign-in client. Choose Advanced → Continue. FileKeeper can only see files it uploads itself.
 * Run `filekeeper doctor` to check everything at once.
 
+## Updates
+
+FileKeeper checks for a newer version about once a day, using this project's GitHub **Releases** page. You
+choose what happens (Settings → Updates):
+
+* **Tell me, and I'll choose** (the default): a banner offers **Update now**, **Later** or **Skip this
+  version**, and a notification appears once when the window is closed.
+* **Update automatically**: background runs download and install it by themselves, only when the window isn't open.
+* **Never check.**
+
+You can also press **Check now**, or run `filekeeper update` (`--check` to only look, `-y` to skip the question).
+Choose **Also try beta versions** to get early releases.
+
+Downloads come only from GitHub, are checked against the checksums published with the release (a mismatch
+installs nothing), and only newer versions are ever offered. The Windows installer and Mac app update
+in place; Linux re-runs its `install.sh`. Portable copies and source installs just show the release page.
+The apps aren't code-signed, so after an update macOS may ask again for Full Disk Access.
+
+**Publishing an update** (for whoever maintains the project): see [RELEASING.md](RELEASING.md). In short,
+`python packaging/release.py 1.4.1`.
+
 ## Uninstall
 
 **Windows:** Settings → Apps → FileKeeper → Uninstall (it also removes the background jobs).

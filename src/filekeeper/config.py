@@ -144,6 +144,17 @@ class BackupJob:
 
 
 UPLOAD_KINDS = ("rclone", "folder", "mediafire")
+UPDATE_MODES = ("notify", "auto", "off")
+UPDATE_CHANNELS = ("stable", "beta")
+DEFAULT_UPDATE_REPO = "CameronC351/filekeeper"
+
+
+@dataclass
+class UpdateSettings:
+    mode: str = "notify"             # notify = tell me and let me choose | auto = install by itself | off = never look
+    channel: str = "stable"          # stable | beta (also offers pre-releases)
+    repo: str = DEFAULT_UPDATE_REPO  # the GitHub project whose Releases hold the new versions
+    check_hours: float = 24
 
 
 @dataclass
@@ -181,6 +192,7 @@ class Config:
     mail: MailSettings = field(default_factory=MailSettings)
     ai: AISettings = field(default_factory=AISettings)
     safety: SafetySettings = field(default_factory=SafetySettings)
+    updates: UpdateSettings = field(default_factory=UpdateSettings)
     backups: list[BackupJob] = field(default_factory=list)
     uploads: list[UploadTarget] = field(default_factory=list)
     notify_on_error: bool = True
@@ -475,6 +487,20 @@ def parse(data: dict[str, Any], path: Path | None = None) -> tuple[Config, list[
         raise ConfigError("safety.clamav must be one of: auto, off, clamdscan, clamscan")
     if not cfg.safety.quarantine_folder.strip() or re.search(r"[\\/]|^\.\.?$", cfg.safety.quarantine_folder):
         raise ConfigError("safety.quarantine_folder must be a single folder name such as \"_Quarantine\"")
+
+    up = _Section(top._get("updates", {}, (dict,), "a table"), "updates")
+    du = UpdateSettings()
+    cfg.updates = UpdateSettings(
+        mode=up.str("mode", du.mode), channel=up.str("channel", du.channel), repo=up.str("repo", du.repo),
+        check_hours=up.num("check_hours", du.check_hours, minimum=1),
+    )
+    up.warn_unknown(warnings)
+    if cfg.updates.mode not in UPDATE_MODES:
+        raise ConfigError(f"updates.mode must be one of: {', '.join(UPDATE_MODES)}")
+    if cfg.updates.channel not in UPDATE_CHANNELS:
+        raise ConfigError(f"updates.channel must be one of: {', '.join(UPDATE_CHANNELS)}")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", cfg.updates.repo):
+        raise ConfigError('updates.repo must look like "owner/project"')
 
     cfg.backups = [_parse_backup(b, f"backup[{i + 1}]", warnings) for i, b in enumerate(top.tables("backup"))]
     jobs = [b.name for b in cfg.backups]

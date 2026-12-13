@@ -172,6 +172,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/unsafe": c.unsafe_items,
                     "/api/outlook": c.outlook_status,
                     "/api/upload/signin": c.upload_signin_status,
+                    "/api/update": lambda: c.update_info(q.get("force", ["0"])[0] == "1"),
                     "/api/applemail": c.apple_mail_accounts,
                     "/api/log": lambda: {"text": c.log_tail(int(q.get("lines", ["200"])[0]))},
                 }
@@ -190,6 +191,8 @@ class Handler(BaseHTTPRequestHandler):
                                                               body.get("account_id"), body.get("name")),
                     "/api/account/outlook": lambda: c.start_outlook(body.get("email", ""), body.get("client_id", ""),
                                                                     body.get("name")),
+                    "/api/update/install": c.install_update,
+                    "/api/update/skip": lambda: c.skip_update(body.get("version", "")),
                     "/api/upload/add": lambda: c.add_upload(body.get("provider", ""), body.get("values") or {},
                                                             body.get("path", ""), body.get("name") or None,
                                                             body.get("include_existing", True)),
@@ -252,6 +255,7 @@ def serve(open_window: bool = True) -> int:
             launcher.open_window(found)
         return 0
     server = Server()
+    server.controller.request_quit = server.stop
     paths.ensure_private_dir(paths.data_dir())
     fd = os.open(_info_file(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:

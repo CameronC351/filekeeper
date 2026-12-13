@@ -84,6 +84,20 @@ def cmd_run(args) -> int:
             if args.scheduled and cfg.notify_on_error:
                 notify("FileKeeper crashed", f"{task}: {exc}")
             failed = True
+    if args.scheduled and not args.dry_run and cfg.updates.mode != "off":
+        try:
+            from . import updater
+            from .ui.server import existing_instance
+
+            state = State()
+            try:
+                line = updater.background(cfg, state, window_open=bool(existing_instance()))
+            finally:
+                state.close()
+            if line:
+                log.info(line)
+        except Exception:  # noqa: BLE001 - looking for an update must never disturb the real work
+            log.debug("update check failed", exc_info=True)
     return 1 if failed else 0
 
 
@@ -196,6 +210,50 @@ def cmd_gui(args) -> int:
     return serve(open_window=not args.no_window)
 
 
+def cmd_update(args) -> int:
+    from . import updater
+    from .state import State
+
+    cfg = _load()
+    state = State()
+    try:
+        info = updater.check(cfg, state, force=True)
+        if info["error"]:
+            print(info["error"])
+            return 1
+        if not info["available"]:
+            print(f"FileKeeper {info['current']} is the newest version." if info["latest"] else
+                  "No update has been published yet.")
+            return 0
+        print(f"FileKeeper {info['latest']} is available (you have {info['current']}).")
+        notes = [line for line in info["notes"].splitlines() if line.strip()][:8]
+        if notes:
+            print("\n".join("  " + line for line in notes))
+        if args.check:
+            return 0
+        if not info["can_install"]:
+            print(info["install_problem"] or "There's no download for this computer in that release.")
+            if info["url"]:
+                print(f"Download it from: {info['url']}")
+            return 1
+        if not args.yes and not wizard.ask_yes("Install it now?"):
+            return 0
+        shown = [0]
+
+        def progress(got: int, total: int) -> None:
+            if total and got * 10 // total > shown[0]:
+                shown[0] = got * 10 // total
+                print(f"  downloading… {shown[0] * 10}%", flush=True)
+
+        print(updater.apply(cfg, state, relaunch=False, progress=progress))
+        return 0
+    except updater.UpdateError as exc:
+        print(exc)
+        return 1
+    finally:
+        state.close()
+
+
 def cmd_config(args) -> int:
     path = paths.config_file()
     if args.action == "path":
@@ -250,6 +308,10 @@ def build_parser() -> argparse.ArgumentParser:
     g = sub.add_parser("gui", help="open the FileKeeper app window (this is what double-clicking the app does)")
     g.add_argument("--no-window", action="store_true", help="just print the address instead of opening a window")
     g.set_defaults(fn=cmd_gui)
+    up = sub.add_parser("update", help="check for a newer version and install it")
+    up.add_argument("--check", action="store_true", help="only say whether a newer version exists")
+    up.add_argument("-y", "--yes", action="store_true", help="install without asking")
+    up.set_defaults(fn=cmd_update)
     sub.add_parser("setup", help="guided setup in the terminal").set_defaults(fn=cmd_setup)
     sub.add_parser("add-account", help="add an email account").set_defaults(
         fn=lambda a: _interactive(wizard.add_account))

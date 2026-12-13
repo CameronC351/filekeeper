@@ -19,6 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .. import __version__, backup, config, paths, scheduler, secrets
+from .. import updater
 from .. import uploads as uploads_mod
 from ..backup import BackupError
 from ..config import Config, ConfigError, MailAccount
@@ -121,6 +122,7 @@ class Controller:
         self.job = JobRunner()
         self._outlook: dict | None = None
         self._upload_signin: dict | None = None
+        self.request_quit = lambda: None          # the window's server sets this, so an update can close the app
 
     # ------------------------------------------------------------------ config access
 
@@ -208,7 +210,10 @@ class Controller:
             state.close()
         from ..safety import Scanner
 
+        how, why = updater.install_method()
         info.update({
+            "updates": {"mode": cfg.updates.mode, "channel": cfg.updates.channel, "repo": cfg.updates.repo,
+                        "can_install": bool(how), "problem": None if how else why},
             "uploads": uploads,
             "upload_providers": [
                 {k: v for k, v in p.items() if k in ("id", "label", "short", "kind", "auth", "note", "fields", "path", "path_hint",
@@ -434,6 +439,52 @@ class Controller:
         config.append_block(cfg.path, config.account_block(account))
         return {"ok": True}
 
+    # ------------------------------------------------------------------ updates
+
+    def update_info(self, force: bool = False) -> dict:
+        cfg = self._cfg()
+        state = State()
+        try:
+            return updater.check(cfg, state, force=bool(force))
+        finally:
+            state.close()
+
+    def skip_update(self, version: str) -> dict:
+        state = State()
+        try:
+            updater.skip_version(state, str(version))
+        finally:
+            state.close()
+        return {"ok": True}
+
+    def install_update(self) -> dict:
+        cfg = self._cfg()
+        how, why = updater.install_method()
+        if not how:
+            raise UserError(why)
+
+        def work() -> tuple[str, bool]:
+            state = State()
+            shown = [0.0]
+
+            def progress(got: int, total: int) -> None:
+                if time.time() - shown[0] >= 2:
+                    shown[0] = time.time()
+                    logging.getLogger("filekeeper").info(
+                        "Downloading the update… %s", f"{got * 100 // total}%" if total else f"{got // 1048576} MB")
+
+            try:
+                message = updater.apply(cfg, state, relaunch=True, progress=progress)
+            except updater.UpdateError as exc:
+                return str(exc), False
+            finally:
+                state.close()
+            threading.Timer(2.5, self.request_quit).start()       # the installer takes over once FileKeeper has closed
+            return message, True
+
+        self.job.start("update", work)
+        return self.job.snapshot()
+
     # ------------------------------------------------------------------ upload destinations
 
     def add_upload(self, provider_id: str, values: dict | None = None, path: str = "", name: str | None = None,
@@ -616,6 +667,12 @@ class Controller:
         if "trusted_senders" in safety:
             senders = [s.strip() for s in safety["trusted_senders"] if str(s).strip()]
             put("safety", "trusted_senders", senders)
+        upd = data.get("updates") or {}
+        for key, allowed in (("mode", config.UPDATE_MODES), ("channel", config.UPDATE_CHANNELS)):
+            if key in upd:
+                if upd[key] not in allowed:
+                    raise UserError(f"updates {key} must be one of: {', '.join(allowed)}")
+                put("updates", key, str(upd[key]))
         if "notify_on_error" in data:
             text = path.read_text(encoding="utf-8")
             line = f"notify_on_error = {'true' if data['notify_on_error'] else 'false'}"

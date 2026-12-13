@@ -33,6 +33,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; FileKeeper reopens itself after an update it started (see [Run] below), so don't let Windows do it twice
+RestartApplications=no
 #if Arch == "arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64
@@ -56,6 +58,15 @@ Name: "{autodesktop}\FileKeeper"; Filename: "{app}\FileKeeper.exe"; Tasks: deskt
 [Run]
 Filename: "{app}\FileKeeper.exe"; Description: "Open FileKeeper now"; Flags: nowait postinstall skipifsilent
 
+; after an update started from inside FileKeeper (/relaunch=1), open it again
+Filename: "{app}\FileKeeper.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
+
 [UninstallRun]
 ; stops the background checks; your settings and saved files are left alone
 Filename: "{app}\FileKeeper.exe"; Parameters: "uninstall"; Flags: runhidden; RunOnceId: "RemoveFileKeeperTasks"
+
+[Code]
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
