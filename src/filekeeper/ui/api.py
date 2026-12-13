@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import __version__, backup, config, paths, scheduler, secrets
 from .. import updater
+from ..mail.folders import FolderIndex
 from .. import uploads as uploads_mod
 from ..backup import BackupError
 from ..config import Config, ConfigError, MailAccount
@@ -212,6 +213,7 @@ class Controller:
 
         how, why = updater.install_method()
         info.update({
+            "sorting": {"mode": cfg.sorting.mode},
             "updates": {"mode": cfg.updates.mode, "channel": cfg.updates.channel, "repo": cfg.updates.repo,
                         "can_install": bool(how), "problem": None if how else why},
             "uploads": uploads,
@@ -438,6 +440,13 @@ class Controller:
         account.enabled = bool(enabled)
         config.append_block(cfg.path, config.account_block(account))
         return {"ok": True}
+
+    # ------------------------------------------------------------------ folders
+
+    def folder_list(self) -> dict:
+        cfg = self._cfg()
+        index = FolderIndex(cfg.mail.root, cfg.safety.quarantine_folder)
+        return {"root": str(cfg.mail.root), "folders": index.paths, "truncated": index.truncated}
 
     # ------------------------------------------------------------------ updates
 
@@ -667,6 +676,11 @@ class Controller:
         if "trusted_senders" in safety:
             senders = [s.strip() for s in safety["trusted_senders"] if str(s).strip()]
             put("safety", "trusted_senders", senders)
+        srt = data.get("sorting") or {}
+        if "mode" in srt:
+            if srt["mode"] not in config.SORT_MODES:
+                raise UserError(f"sorting mode must be one of: {', '.join(config.SORT_MODES)}")
+            put("sorting", "mode", str(srt["mode"]))
         upd = data.get("updates") or {}
         for key, allowed in (("mode", config.UPDATE_MODES), ("channel", config.UPDATE_CHANNELS)):
             if key in upd:

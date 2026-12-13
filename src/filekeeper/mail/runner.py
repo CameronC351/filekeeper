@@ -13,6 +13,7 @@ from ..runtime import describe_permission_error, notify
 from ..safety import DANGEROUS, SAFE, Finding, Scanner, Verdict
 from ..state import ReadOnlyState, State
 from .ai import Classifier
+from .folders import FolderIndex
 from .imap import AuthError, ImapSource, SourceError
 from .message import Attachment, HeaderInfo, ParsedMessage, parse_message, strip_attachments
 from .saver import Saver
@@ -24,6 +25,7 @@ from .sorting import (
     render_folder,
     target_path,
     template_vars,
+    TYPE_FOLDERS,
     type_folder,
 )
 
@@ -42,6 +44,7 @@ class MailStats:
     errors: int = 0
     mb_downloaded: float = 0.0
     ai_calls: int = 0
+    new_folders: int = 0
     stopped_early: bool = False
     error: str | None = None
 
@@ -58,6 +61,8 @@ class MailStats:
             parts.append(f"{self.blocked} unsafe file(s) {'would be ' if dry_run else ''}blocked")
         if self.quarantined:
             parts.append(f"{self.quarantined} suspicious file(s) {'would be ' if dry_run else ''}held in quarantine")
+        if self.new_folders:
+            parts.append(f"{self.new_folders} new folder(s) {'would be ' if dry_run else ''}created")
         if self.errors:
             parts.append(f"{self.errors} error(s)")
         if self.stopped_early:
@@ -92,12 +97,45 @@ class MailRun:
         self.saver = Saver(cfg.mail, state, dry_run=dry_run)
         self.scanner: Scanner | None = Scanner(cfg.safety) if cfg.safety.enabled else None
         self.classifier: Classifier | None = None
+        self.mode = cfg.sorting.mode
+        self.folders: FolderIndex | None = None
+        if self.mode != "classic":
+            # category and type names are not organisations, so a sender is never matched to them
+            names = set(TYPE_FOLDERS) | {"Other"} | {c.name for c in cfg.ai.categories}
+            self.folders = FolderIndex(cfg.mail.root, cfg.safety.quarantine_folder, skip_names=names)
         if cfg.ai.enabled and use_ai:
             key = secrets.anthropic_key()
             if key:
-                self.classifier = Classifier(cfg.ai, key)
+                self.classifier = Classifier(cfg.ai, key, self.folders, self.mode)
             else:
                 log.warning("AI sorting is on but no Anthropic API key is stored; run `filekeeper setup-ai`")
+
+    # ---- where a file goes
+
+    def _fit(self, folder: str) -> str | None:
+        """Spell `folder` like the existing folders do; None when only existing folders are allowed and none fits."""
+        if self.folders is None:
+            return folder
+        resolved, existed = self.folders.resolve(folder)
+        if existed or self.mode != "existing_only":
+            return resolved
+        return self.folders.existing_prefix(folder) or None
+
+    def _fallback(self, att: Attachment) -> str:
+        """The built-in folder for a file nothing else claimed (a folder that exists is preferred)."""
+        base = type_folder(att)
+        if self.folders is None:
+            return base
+        resolved, existed = self.folders.resolve(base)
+        if existed or self.mode != "existing_only":
+            return resolved
+        return self.folders.resolve("Other")[0]
+
+    def _count_new(self, folder: str, result, stats: "MailStats") -> None:
+        if self.folders is not None and result.status in ("saved", "planned") and not self.folders.contains(folder):
+            stats.new_folders += 1
+            log.info("  new folder: %s", folder)
+            self.folders.add(folder)
 
     # ---- one message
 
@@ -217,23 +255,29 @@ class MailRun:
                 folder = render_folder(rule.folder, template_vars(account.name, msg, "", att.filename))
                 decided.append((att, folder, "rule"))
             else:
-                for_ai.append(att)
+                found = self.folders.match_sender(msg.sender_name, msg.sender_email) if self.folders else None
+                if found:
+                    decided.append((att, found, "match"))
+                else:
+                    for_ai.append(att)
 
         if for_ai:
             choices = [None] * len(for_ai)
             if self.classifier is not None and self.classifier.active:
                 choices = self.classifier.classify(msg, for_ai)
             for att, choice in zip(for_ai, choices, strict=True):
-                if choice is not None:
-                    decided.append((att, choice.path, "ai"))
+                fitted = self._fit(choice.path) if choice is not None else None
+                if fitted:
+                    decided.append((att, fitted, "ai"))
                 else:
-                    decided.append((att, type_folder(att), "type"))
+                    decided.append((att, self._fallback(att), "type"))
 
         for att, folder, how in decided:
             filename = clean_component(att.filename, fallback="attachment")
             target = target_path(self.cfg.mail, template_vars(account.name, msg, folder, filename))
             result = self.saver.save(att.content, att.sha256, target, msg, account=account.name,
                                      folder=folder, decided_by=how)
+            self._count_new(folder, result, stats)
             self._record(stats, result, "file")
 
     # ---- one account

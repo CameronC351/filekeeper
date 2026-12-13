@@ -144,9 +144,18 @@ class BackupJob:
 
 
 UPLOAD_KINDS = ("rclone", "folder", "mediafire")
+SORT_MODES = ("existing_and_new", "existing_only", "classic")
 UPDATE_MODES = ("notify", "auto", "off")
 UPDATE_CHANNELS = ("stable", "beta")
 DEFAULT_UPDATE_REPO = "CameronC351/filekeeper"
+
+
+@dataclass
+class SortingSettings:
+    # existing_and_new: use folders that already exist when a file fits one, make new ones when nothing does
+    # existing_only:    only ever use folders that already exist (plus "Other" for files that fit nowhere)
+    # classic:          ignore what's on disk; use the built-in folders and the AI's own names
+    mode: str = "existing_and_new"
 
 
 @dataclass
@@ -193,6 +202,7 @@ class Config:
     ai: AISettings = field(default_factory=AISettings)
     safety: SafetySettings = field(default_factory=SafetySettings)
     updates: UpdateSettings = field(default_factory=UpdateSettings)
+    sorting: SortingSettings = field(default_factory=SortingSettings)
     backups: list[BackupJob] = field(default_factory=list)
     uploads: list[UploadTarget] = field(default_factory=list)
     notify_on_error: bool = True
@@ -487,6 +497,12 @@ def parse(data: dict[str, Any], path: Path | None = None) -> tuple[Config, list[
         raise ConfigError("safety.clamav must be one of: auto, off, clamdscan, clamscan")
     if not cfg.safety.quarantine_folder.strip() or re.search(r"[\\/]|^\.\.?$", cfg.safety.quarantine_folder):
         raise ConfigError("safety.quarantine_folder must be a single folder name such as \"_Quarantine\"")
+
+    so = _Section(top._get("sorting", {}, (dict,), "a table"), "sorting")
+    cfg.sorting = SortingSettings(mode=so.str("mode", SortingSettings.mode))
+    so.warn_unknown(warnings)
+    if cfg.sorting.mode not in SORT_MODES:
+        raise ConfigError(f"sorting.mode must be one of: {', '.join(SORT_MODES)}")
 
     up = _Section(top._get("updates", {}, (dict,), "a table"), "updates")
     du = UpdateSettings()

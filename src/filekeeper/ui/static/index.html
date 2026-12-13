@@ -352,10 +352,17 @@ function settings(main) {
   const uchan = h("select", {}, ...[["stable", "Stable versions only"], ["beta", "Also try beta versions"]].map(([v, t]) => h("option", {value: v, selected: v === S.updates.channel}, t)));
   const ustatus = h("div", {class: "muted", style: "margin-top:10px"}, U && U.error ? U.error : U && U.latest ? (U.available ? "Version " + U.latest + " is available." : "You have the newest version.") : "");
   const unote = h("span", {class: "muted"});
+  const smode = h("select", {}, ...[["existing_and_new", "Use my existing folders, and make new ones when nothing fits"], ["existing_only", "Only use folders that already exist"], ["classic", "Ignore my folders (use FileKeeper's own)"]].map(([v, t]) => h("option", {value: v, selected: v === S.sorting.mode}, t)));
+  const sinfo = h("div", {class: "muted small"}, "Looking at your folders…"), snote = h("span", {class: "muted"});
+  api("/api/folders").then(f => { sinfo.textContent = f.folders.length ? "FileKeeper can see " + f.folders.length + " folder" + (f.folders.length === 1 ? "" : "s") + " in " + f.root + ": " + f.folders.slice(0, 12).join(", ") + (f.folders.length > 12 ? "…" : "") : "There are no folders in " + f.root + " yet; they are created as files arrive."; }).catch(() => { sinfo.textContent = ""; });
   main.append(h("h1", {}, "Settings"), h("p", {class: "sub"}, "Settings file: " + S.config_path),
     h("div", {class: "card"}, ...field("Save attachments in", root, "A full folder path. Files already saved stay where they are."), ...field("Check for new mail every (minutes)", every), ...field("First check looks back (days, 0 = all mail)", look, "Only used the first time an account is checked."),
       h("div", {class: "row", style: "margin-top:14px"}, notify, h("span", {}, "Notify me when something needs attention")),
       h("div", {class: "row", style: "margin-top:14px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {root: root.value, interval_minutes: +every.value, lookback_days: +look.value, notify_on_error: notify.checked}); note.textContent = "Saved."; } catch (e) { note.textContent = e.message; } }}, "Save"), note)),
+    h("div", {class: "card"}, h("h2", {}, "Folders"),
+      h("p", {class: "muted small"}, "Files go into a folder you already have when they fit (a folder named for the sender, or one the AI picks if it's on). Otherwise FileKeeper makes a new one. Your rules always win."),
+      ...field("How to sort", smode), sinfo,
+      h("div", {class: "row", style: "margin-top:12px"}, h("button", {class: "btn primary", onclick: async () => { try { S = await api("/api/settings", {sorting: {mode: smode.value}}); snote.textContent = "Saved."; } catch (e) { snote.textContent = e.message; } }}, "Save"), snote)),
     h("div", {class: "card"}, h("h2", {}, "Updates"), h("div", {}, "You have version " + S.version + "."),
       S.updates.can_install ? null : h("p", {class: "muted small"}, S.updates.problem),
       ...field("When a new version comes out", umode), ...field("Versions", uchan), ustatus,

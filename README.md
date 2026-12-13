@@ -170,9 +170,13 @@ Each attachment goes through these checks, in order:
    images under 150 KB that are embedded in the body (email signatures). Calendar invites,
    signatures (`.p7s`, `.asc`), `winmail.dat` and vCards are also skipped.
 2. **Your rules**, from top to bottom. The first rule that matches decides where the file goes.
-3. **AI sorting**, if you turned it on. Claude picks a category from your list and can add a
-   subfolder per company, school or doctor, such as `Financial/Chase`.
-4. **File type**, if nothing else decided: `Documents`, `Images`, `Spreadsheets`,
+3. **A folder you already have, named for the sender.** Mail from `chase.com` goes into your
+   existing `Chase` folder, mail from Amazon into `Receipts/Amazon`, and so on (see
+   [Existing and new folders](#existing-and-new-folders)).
+4. **AI sorting**, if you turned it on. Claude picks one of your existing folders or a category
+   from your list, and can add a subfolder per company, school or doctor, such as
+   `Financial/Chase`. If nothing fits it can start a new folder.
+5. **File type**, if nothing else decided: `Documents`, `Images`, `Spreadsheets`,
    `Presentations`, `Audio`, `Video`, `Archives` or `Other`.
 
 Files are saved as `<category>/<year>/<original name>` by default. If two different files share
@@ -180,6 +184,35 @@ a name, the second becomes `name (2).pdf`. A file that arrives a second time, id
 saved again. Each file's date is set to the email's date. On macOS, Finder's *Get Info → Where
 from* shows the sender and subject, so Spotlight can find files by sender.
 `FileKeeper index.csv` in the attachment folder lists every saved file and the email it came from.
+
+### Existing and new folders
+
+FileKeeper looks at the folders already inside your attachment folder (two levels deep; year
+folders like `2025`, hidden folders and the quarantine are ignored) and uses them:
+
+* **Same folder, however it's spelled.** `receipts`, `Receipts` and `Receipt` all go into the
+  `Receipts` you already have, so you never get near-duplicates. `Bank-of-America` and
+  `bank of america` are the same folder too.
+* **Sender folders.** If a folder is named for who the email is from (`Chase`, `Amazon`,
+  `Lincoln High`), that sender's files go there without any rule and without an AI call. If two
+  folders both fit equally, FileKeeper doesn't guess and leaves it to the AI or the file type.
+* **New folders when nothing fits.** With AI sorting on, Claude may name a new folder
+  (`Pets`, `Car/Geico`); otherwise the file-type folders are created as needed. `filekeeper
+  folders` lists what FileKeeper can see, and each run reports how many new folders it made
+  (a dry run says how many it would make).
+
+Choose how in Settings → Folders, or in the config:
+
+```toml
+[sorting]
+mode = "existing_and_new"   # default: use my folders, make new ones when nothing fits
+# mode = "existing_only"    # never invent folders: use only ones that exist; files that fit nowhere go to "Other"
+# mode = "classic"          # ignore what's on disk (the behaviour before this feature)
+```
+
+Your own rules always win and use exactly the folder you wrote. When AI sorting is on, your
+existing folder **names** (not their contents) are sent to Claude along with the file details
+above, so it can choose among them.
 
 ### Rules
 
