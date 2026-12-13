@@ -252,49 +252,6 @@ class Classifier:
         self.disabled_reason = why
 
 
-class OllamaClassifier(Classifier):
-    """The same sorting, done by a model running on this computer through Ollama: free, and nothing is sent anywhere."""
-
-    TIMEOUT = 300          # the first request has to load the model into memory
-
-    def _connect(self, api_key: str | None) -> None:
-        self.url = self.settings.ollama_url.rstrip("/")
-        self.model = self.settings.ollama_model
-
-    def _request(self, prompt: str, subject: str) -> str | None:
-        import requests
-
-        body = {
-            "model": self.model, "stream": False, "format": self.schema, "keep_alive": "10m",
-            "options": {"temperature": 0, "num_ctx": 8192},
-            "messages": [{"role": "system", "content": self.system}, {"role": "user", "content": prompt}],
-        }
-        try:
-            self.calls += 1
-            resp = requests.post(f"{self.url}/api/chat", json=body, timeout=self.TIMEOUT)
-        except requests.ConnectionError:
-            self._disable(f"Ollama isn't running at {self.url}; start it (or turn AI sorting off) and files go by rules and type")
-            return None
-        except requests.RequestException as exc:
-            self._fail(f"Ollama request failed ({exc.__class__.__name__})")
-            return None
-        if resp.status_code == 404:
-            self._disable(f"the model {self.model!r} isn't installed in Ollama; run: ollama pull {self.model}")
-            return None
-        if resp.status_code != 200:
-            self._fail(f"Ollama answered {resp.status_code}")
-            return None
-        try:
-            data = resp.json()
-        except ValueError:
-            self._fail("Ollama's answer wasn't JSON")
-            return None
-        if data.get("done_reason") == "length":
-            self._fail("response was cut off")
-            return None
-        return (data.get("message") or {}).get("content") or ""
-
-
 # --------------------------------------------------------------------------- ChatGPT through the Codex app
 
 CODEX_MODELS = ["gpt-6-luna", "gpt-6.1-sol", "gpt-6.3-astra"]
@@ -397,34 +354,8 @@ class CodexClassifier(Classifier):
 
 
 def make_classifier(settings: AISettings, api_key: str | None, folders: FolderIndex | None, mode: str) -> Classifier:
-    cls = {"ollama": OllamaClassifier, "codex": CodexClassifier}.get(settings.provider, Classifier)
+    cls = CodexClassifier if settings.provider == "codex" else Classifier
     return cls(settings, api_key, folders, mode)
-
-
-def ollama_models(url: str) -> tuple[list[str] | None, str | None]:
-    """(installed model names, None) or (None, why Ollama can't be used)."""
-    import requests
-
-    try:
-        resp = requests.get(url.rstrip("/") + "/api/tags", timeout=5)
-        resp.raise_for_status()
-        return sorted(m["name"] for m in resp.json().get("models", [])), None
-    except requests.ConnectionError:
-        return None, f"Ollama isn't running at {url}. Install it from https://ollama.com and start it."
-    except (requests.RequestException, ValueError, KeyError):
-        return None, f"Ollama at {url} didn't answer properly."
-
-
-def check_ollama(settings: AISettings) -> str | None:
-    """None when Ollama is reachable and has the chosen model; otherwise what to do about it."""
-    models, error = ollama_models(settings.ollama_url)
-    if error:
-        return error
-    name = settings.ollama_model
-    if name not in models and f"{name}:latest" not in models:
-        return f"Ollama doesn't have {name!r} yet. Run: ollama pull {name}" + \
-            (f" (installed: {', '.join(models)})" if models else "")
-    return None
 
 
 def check_key(settings: AISettings, api_key: str) -> str | None:

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from . import __version__, config, doctor, paths, scheduler, wizard
+from . import __version__, config, doctor, paths, scheduler, secrets, wizard
 from .config import ConfigError
 
 log = logging.getLogger("filekeeper")
@@ -210,6 +210,32 @@ def cmd_gui(args) -> int:
     return serve(open_window=not args.no_window)
 
 
+def cmd_ai(args) -> int:
+    cfg = _load()
+    word = "on" if cfg.ai.enabled else "off"
+    who = {"codex": f"ChatGPT {cfg.ai.codex_model} through Codex", "anthropic": f"Claude {cfg.ai.model}"}[cfg.ai.provider]
+    if args.action == "status":
+        print(f"AI sorting is {word} ({who}).")
+        return 0
+    if args.action == "off":
+        config.set_value(cfg.path, "ai", "enabled", False)
+        print("AI sorting is off. Files go by your rules, sender folders and file type.")
+        return 0
+    if cfg.ai.provider == "codex":
+        from .mail.ai import check_codex
+
+        error = check_codex(cfg.ai)
+        if error:
+            print(error)
+            return 1
+    elif not secrets.anthropic_key():
+        print("No Anthropic API key is stored; run `filekeeper setup-ai`.")
+        return 1
+    config.set_value(cfg.path, "ai", "enabled", True)
+    print(f"AI sorting is on ({who}).")
+    return 0
+
+
 def cmd_folders(_args) -> int:
     from .mail.folders import FolderIndex
 
@@ -327,6 +353,9 @@ def build_parser() -> argparse.ArgumentParser:
     g = sub.add_parser("gui", help="open the FileKeeper app window (this is what double-clicking the app does)")
     g.add_argument("--no-window", action="store_true", help="just print the address instead of opening a window")
     g.set_defaults(fn=cmd_gui)
+    ai = sub.add_parser("ai", help="turn AI sorting on or off (or show its state)")
+    ai.add_argument("action", choices=["on", "off", "status"], nargs="?", default="status")
+    ai.set_defaults(fn=cmd_ai)
     sub.add_parser("folders", help="show the folders FileKeeper can sort into").set_defaults(fn=cmd_folders)
     up = sub.add_parser("update", help="check for a newer version and install it")
     up.add_argument("--check", action="store_true", help="only say whether a newer version exists")
@@ -339,7 +368,7 @@ def build_parser() -> argparse.ArgumentParser:
                    ).set_defaults(fn=lambda a: _interactive(wizard.add_upload))
     sub.add_parser("add-backup", help="add a OneDrive / cloud backup").set_defaults(
         fn=lambda a: _interactive(wizard.add_backup))
-    sub.add_parser("setup-ai", help="turn on Claude-powered sorting").set_defaults(
+    sub.add_parser("setup-ai", help="set up AI sorting (ChatGPT through Codex)").set_defaults(
         fn=lambda a: _interactive(wizard.setup_ai))
 
     r = sub.add_parser("reconnect", help="re-enter a password or sign in again")

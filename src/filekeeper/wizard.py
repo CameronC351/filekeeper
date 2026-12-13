@@ -428,74 +428,27 @@ def reconnect_account(account: MailAccount) -> bool:
 def setup_ai(cfg: Config) -> bool:
     heading("AI sorting (optional)")
     say(
-        "Claude can read each email's sender, subject, file names and the first few lines of text\n"
-        "and file attachments into folders like Receipts, Financial, School or Medical, with a\n"
-        "subfolder per company. File contents are never sent. Without it, files are sorted by\n"
-        "your rules and then by file type (Documents, Images, …).\n"
-        f"It needs an Anthropic API key from https://console.anthropic.com (paid per use; with the\n"
-        f"default model {cfg.ai.model} expect roughly a cent per email that has attachments, so a\n"
-        f"first scan of a year of mail can cost a few dollars; later runs only see new mail).\n"
-    )
-    say(
-        "You can use a free model that runs on this computer through Ollama (https://ollama.com): no key,\n"
-        "no cost, and nothing leaves your computer. It's a little less sharp than Claude.\n"
+        "ChatGPT can read each email's sender, subject, file names and the first few lines of text and\n"
+        "file attachments into your existing folders, or a new one when nothing fits. File contents\n"
+        "are never sent. It uses the Codex app signed in with your ChatGPT plan: no key, no extra cost,\n"
+        "and each email uses a little of your plan's Codex limit. You can switch it off any time.\n"
+        "Without it, files are sorted by your rules, then by sender folder, then by file type.\n"
     )
     if not ask_yes("Turn on AI sorting?", default=False):
         return False
-    how = choose("Which AI should sort?", [
-        ("ollama", "A free model on this computer (Ollama), no key needed"),
-        ("codex", "ChatGPT through the Codex app, using your ChatGPT plan (no key, nothing heavy runs here)"),
-        ("anthropic", "Claude (needs an Anthropic API key, paid per use)")])
-    if how == "codex":
-        from .mail.ai import CODEX_MODELS, check_codex
+    from .mail.ai import CODEX_MODELS, check_codex
 
-        say("Models: " + ", ".join(CODEX_MODELS))
-        cfg.ai.codex_model = ask("Model to use", default=cfg.ai.codex_model)
-        error = check_codex(cfg.ai)
-        if error:
-            fail(error)
-            return False
-        set_key(cfg.path, "ai", "provider", "codex")
-        set_key(cfg.path, "ai", "codex_model", cfg.ai.codex_model)
-        set_key(cfg.path, "ai", "enabled", True)
-        cfg.ai.enabled, cfg.ai.provider = True, "codex"
-        ok("AI sorting is on, using ChatGPT through Codex. Requests count against your plan's Codex limit.")
-        return True
-    if how == "ollama":
-        from .mail.ai import check_ollama, ollama_models
-
-        models, error = ollama_models(cfg.ai.ollama_url)
-        if models:
-            say("Installed models: " + ", ".join(models))
-        cfg.ai.ollama_model = ask("Model to use", default=cfg.ai.ollama_model)
-        error = check_ollama(cfg.ai)
-        if error:
-            fail(error)
-            return False
-        set_key(cfg.path, "ai", "provider", "ollama")
-        set_key(cfg.path, "ai", "ollama_model", cfg.ai.ollama_model)
-        set_key(cfg.path, "ai", "enabled", True)
-        cfg.ai.enabled, cfg.ai.provider = True, "ollama"
-        ok("AI sorting is on, using Ollama on this computer. Keep Ollama running when FileKeeper checks mail.")
-        return True
-    from .mail.ai import check_key
-
-    existing = secrets.anthropic_key()
-    if existing and ask_yes("An API key is already stored. Use it?"):
-        key = existing
-    else:
-        key = ask_secret("Anthropic API key (starts with sk-ant-)")
-    say("Checking the key…")
-    error = check_key(cfg.ai, key)
+    say("Models: " + ", ".join(CODEX_MODELS))
+    cfg.ai.codex_model = ask("Model to use", default=cfg.ai.codex_model)
+    error = check_codex(cfg.ai)
     if error:
         fail(error)
         return False
-    if key != existing:
-        secrets.set("anthropic", key)
-    set_key(cfg.path, "ai", "provider", "anthropic")
+    set_key(cfg.path, "ai", "provider", "codex")
+    set_key(cfg.path, "ai", "codex_model", cfg.ai.codex_model)
     set_key(cfg.path, "ai", "enabled", True)
-    cfg.ai.enabled = True
-    ok("AI sorting is on. Edit the [[ai.categories]] list in the config to change the folders.")
+    cfg.ai.enabled, cfg.ai.provider = True, "codex"
+    ok("AI sorting is on. Turn it off any time with `filekeeper ai off`. Edit the [[ai.categories]] list in the config to change the suggested folders.")
     return True
 
 

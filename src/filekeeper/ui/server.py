@@ -173,7 +173,6 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/outlook": c.outlook_status,
                     "/api/upload/signin": c.upload_signin_status,
                     "/api/folders": c.folder_list,
-                    "/api/ai/models": c.ai_models,
                     "/api/update": lambda: c.update_info(q.get("force", ["0"])[0] == "1"),
                     "/api/applemail": c.apple_mail_accounts,
                     "/api/log": lambda: {"text": c.log_tail(int(q.get("lines", ["200"])[0]))},

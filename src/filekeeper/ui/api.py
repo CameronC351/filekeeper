@@ -236,7 +236,7 @@ class Controller:
                 "quarantine_folder": str(cfg.mail.root / cfg.safety.quarantine_folder),
             },
             "ai": {"enabled": cfg.ai.enabled, "has_key": bool(secrets.anthropic_key()), "model": cfg.ai.model,
-                   "provider": cfg.ai.provider, "ollama_model": cfg.ai.ollama_model, "codex_model": cfg.ai.codex_model,
+                   "provider": cfg.ai.provider, "codex_model": cfg.ai.codex_model,
                    "codex_models": CODEX_MODELS},
             "schedule": {"supported": scheduler.supported() is None, "problem": scheduler.supported(),
                          "tasks": scheduler.status() if scheduler.supported() is None else {}},
@@ -700,18 +700,12 @@ class Controller:
         self._reschedule(self._cfg())
         return self.snapshot()
 
-    def ai_models(self) -> dict:
-        from ..mail.ai import ollama_models
-
-        models, error = ollama_models(self._cfg().ai.ollama_url)
-        return {"models": models or [], "error": error}
-
     def set_ai(self, enabled: bool, key: str | None = None, provider: str | None = None,
                model: str | None = None) -> dict:
         cfg = self._cfg()
         provider = provider or cfg.ai.provider
-        if provider not in ("anthropic", "ollama", "codex"):
-            raise UserError("Choose Claude, ChatGPT or a model on this computer.")
+        if provider not in ("anthropic", "codex"):
+            raise UserError("Choose ChatGPT (Codex) or Claude.")
         if enabled and provider == "codex":
             from ..mail.ai import check_codex
 
@@ -724,17 +718,6 @@ class Controller:
             except ConfigError as exc:
                 raise UserError(str(exc)) from None
             config.set_value(cfg.path, "ai", "provider", "codex")
-            config.set_value(cfg.path, "ai", "enabled", True)
-            return self.snapshot()
-        if enabled and provider == "ollama":
-            from ..mail.ai import check_ollama
-
-            cfg.ai.ollama_model = (model or "").strip() or cfg.ai.ollama_model
-            error = check_ollama(cfg.ai)
-            if error:
-                raise UserError(error)
-            config.set_value(cfg.path, "ai", "ollama_model", cfg.ai.ollama_model)
-            config.set_value(cfg.path, "ai", "provider", "ollama")
             config.set_value(cfg.path, "ai", "enabled", True)
             return self.snapshot()
         if enabled:

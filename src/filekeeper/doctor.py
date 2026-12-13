@@ -102,14 +102,6 @@ def doctor(open_settings: bool = False) -> int:
             bad(f"AI sorting: {error}")
         else:
             ok(f"AI sorting works (ChatGPT {cfg.ai.codex_model} through Codex, your plan, no key)")
-    elif cfg.ai.enabled and cfg.ai.provider == "ollama":
-        from .mail.ai import check_ollama
-
-        error = check_ollama(cfg.ai)
-        if error:
-            bad(f"AI sorting: {error}")
-        else:
-            ok(f"AI sorting works (Ollama, {cfg.ai.ollama_model}, on this computer)")
     elif cfg.ai.enabled:
         key = secrets.anthropic_key()
         if not key:

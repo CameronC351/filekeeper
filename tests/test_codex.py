@@ -113,3 +113,39 @@ def test_window_turns_on_codex(fake_codex, tmp_path):
     assert snap["ai"]["codex_models"][0] == "gpt-6-luna"
     with pytest.raises(UserError, match="model name"):
         ctl.set_ai(True, provider="codex", model="-x")
+
+
+def test_legacy_claude_configs_stay_on_claude_and_new_ones_default_to_chatgpt():
+    assert config.parse({})[0].ai.provider == "codex"
+    assert config.parse({"ai": {"enabled": True}})[0].ai.provider == "anthropic"           # written before ChatGPT existed
+    assert config.parse({"ai": {"enabled": True, "provider": "codex"}})[0].ai.provider == "codex"
+    assert config.parse({"ai": {"enabled": False}})[0].ai.provider == "codex"
+
+
+def test_toggle_from_the_window_and_the_command_line(fake_codex, tmp_path, capsys):
+    from filekeeper import cli
+    from filekeeper.ui.api import Controller
+
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text(wizard.base_config(tmp_path / "Saved", 30, 30), encoding="utf-8")
+    ctl = Controller()
+    assert ctl.snapshot()["ai"]["enabled"] is False
+    assert ctl.set_ai(True, provider="codex")["ai"]["enabled"] is True
+    off = ctl.set_ai(False)["ai"]
+    assert off["enabled"] is False and off["provider"] == "codex"                          # off keeps your choice of model
+    assert cli.main(["ai", "on"]) == 0 and "on (ChatGPT gpt-6-luna" in capsys.readouterr().out
+    assert cli.main(["ai"]) == 0 and "is on" in capsys.readouterr().out
+    assert cli.main(["ai", "off"]) == 0 and config.load()[0].ai.enabled is False
+
+
+def test_turning_it_on_without_codex_signed_in_explains_why(fake_codex, tmp_path, monkeypatch, capsys):
+    from filekeeper import cli
+    from filekeeper.ui.api import Controller, UserError
+
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text(wizard.base_config(tmp_path / "Saved", 30, 30), encoding="utf-8")
+    monkeypatch.setenv("FAKE_LOGGED_OUT", "1")
+    with pytest.raises(UserError, match="codex login"):
+        Controller().set_ai(True, provider="codex")
+    assert cli.main(["ai", "on"]) == 1 and "codex login" in capsys.readouterr().out
+    assert config.load()[0].ai.enabled is False
