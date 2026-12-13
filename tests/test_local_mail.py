@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from conftest import PDF, make_email
+from conftest import PDF, mac_only, make_email
 from test_wizard import answers  # noqa: F401 - fixture
 
 from filekeeper import config, wizard
@@ -80,12 +80,13 @@ def make_cfg(tmp_path, accounts, **mail_extra):
 
 
 def saved(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and p.suffix != ".csv")
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.suffix != ".csv")
 
 
 # --------------------------------------------------------------------------- Apple Mail
 
 
+@mac_only
 def test_apple_mail_end_to_end(tmp_path, mail):
     mail.add("AAAA-1111", "INBOX", school())
     mail.add("AAAA-1111", "INBOX", make_email(sender="friend@example.org", subject="just chatting"))
@@ -120,6 +121,7 @@ def test_apple_mail_end_to_end(tmp_path, mail):
     state.close()
 
 
+@mac_only
 def test_apple_mail_one_account_and_folder_choices(tmp_path, mail):
     mail.add("AAAA-1111", "INBOX", school(name="a.pdf", data=PDF + b"a"))
     mail.add("BBBB-2222", "INBOX", school(name="b.pdf", data=PDF + b"b"))
@@ -148,6 +150,7 @@ def test_apple_mail_one_account_and_folder_choices(tmp_path, mail):
     state.close()
 
 
+@mac_only
 def test_partly_downloaded_messages_get_their_attachments_from_the_attachments_folder(tmp_path, mail):
     path = mail.add("AAAA-1111", "INBOX", make_email(sender="Teacher <t@school.edu>", subject="Report card", date=RECENT,
                                                      body="See attached"), partial=True)
@@ -187,6 +190,7 @@ def test_no_apple_mail_at_all(tmp_path, monkeypatch):
     state.close()
 
 
+@mac_only
 def test_account_names_come_from_the_accounts_database(tmp_path, mail):
     mail.add("AAAA-1111", "INBOX", school())
     mail.add("CCCC-3333", "INBOX", school(name="z.pdf", data=PDF + b"z"))
@@ -305,6 +309,7 @@ def test_local_account_config():
 # --------------------------------------------------------------------------- setup wizard
 
 
+@mac_only
 def test_wizard_adds_apple_mail(tmp_path, mail, answers):  # noqa: F811
     mail.add("AAAA-1111", "INBOX", school())
     mail.add("BBBB-2222", "INBOX", school(name="b.pdf", data=PDF + b"b"))

@@ -2,6 +2,7 @@ import email
 import email.policy
 from datetime import datetime, timezone
 from email.message import EmailMessage
+import tempfile
 from pathlib import Path
 
 from conftest import BIG_JPEG, LOGO_PNG, PDF
@@ -20,8 +21,11 @@ from filekeeper.mail.sorting import (
 )
 
 
+FK_ROOT = Path(tempfile.gettempdir()) / "fk-root"
+
+
 def cfg_with(rules=()):
-    return config.parse({"mail": {"root": "/tmp/fk-root", "rules": list(rules)}})[0]
+    return config.parse({"mail": {"root": str(FK_ROOT), "rules": list(rules)}})[0]
 
 
 def test_extracts_attachments_and_flags_embedded_logo(email_factory):
@@ -134,7 +138,7 @@ def test_paths_cannot_escape_root(email_factory):
     msg = parse_message(email_factory(subject="../../etc/passwd"))
     values = template_vars("acct", msg, "Receipts/Amazon", "../../evil:name?.pdf")
     path = target_path(cfg.mail, values)
-    assert path == Path("/tmp/fk-root/Receipts/Amazon/2026/-..-evil-name-.pdf")
+    assert path == FK_ROOT / "Receipts/Amazon/2026/-..-evil-name-.pdf"
     cfg.mail.path_template = "{subject}/{filename}"
     assert target_path(cfg.mail, values).parts[-2] == "-..-etc-passwd"
 

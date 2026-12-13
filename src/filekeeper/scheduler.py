@@ -73,7 +73,7 @@ def _launchd_plist(task: str, cfg: Config) -> dict:
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 def _install_launchd(cfg: Config, tasks: list[str]) -> list[str]:
@@ -134,7 +134,7 @@ def _unit_dir() -> Path:
 
 
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
 
 
 def _quote_exec(args: list[str]) -> str:
@@ -207,7 +207,7 @@ def _task_name(task: str) -> str:
 
 
 def _schtasks(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["schtasks", *args], capture_output=True, text=True, check=False, **hidden())
+    return subprocess.run(["schtasks", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, **hidden())
 
 
 def _win_quote(arg: str) -> str:

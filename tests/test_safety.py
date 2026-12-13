@@ -10,6 +10,7 @@ import zlib
 import pytest
 
 from filekeeper.safety import DANGEROUS, SAFE, SUSPICIOUS, SafetySettings, Scanner, sender_findings, sniff
+from conftest import unix_only
 
 PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" + b"0" * 2000 + b"\n%%EOF"
 JPEG = b"\xff\xd8\xff\xe0" + b"1" * 3000
@@ -317,6 +318,7 @@ def install_fake(tmp_path, monkeypatch, body):
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
 
 
+@unix_only
 def test_clamav_flags_known_malware(tmp_path, monkeypatch):
     install_fake(tmp_path, monkeypatch, FAKE_CLAMDSCAN)
     s = Scanner(SafetySettings(clamav="auto"))
@@ -328,6 +330,7 @@ def test_clamav_flags_known_malware(tmp_path, monkeypatch):
     assert s.scan("a.exe", b"EICAR").codes == ["dangerous-type"]
 
 
+@unix_only
 def test_clamav_failure_never_blocks_saving(tmp_path, monkeypatch):
     install_fake(tmp_path, monkeypatch, "#!/bin/sh\necho 'ERROR: Could not connect to clamd' >&2\nexit 2\n")
     s = Scanner(SafetySettings(clamav="auto"))

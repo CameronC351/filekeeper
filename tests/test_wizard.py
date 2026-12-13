@@ -7,6 +7,7 @@ import pytest
 
 from filekeeper import config, paths, scheduler, secrets, wizard
 from filekeeper.mail.imap import ImapSource
+from conftest import unix_only
 
 FAKE_RCLONE = r"""#!/bin/sh
 conf=""; prev=""
@@ -36,6 +37,7 @@ def answers(monkeypatch):
     return queue
 
 
+@unix_only
 def test_full_setup(tmp_path, answers, monkeypatch):
     rclone = tmp_path / "rclone"
     rclone.write_text(FAKE_RCLONE)

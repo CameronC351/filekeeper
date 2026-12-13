@@ -130,7 +130,7 @@ def doctor(open_settings: bool = False) -> int:
         if not rclone:
             bad("rclone is not installed (`brew install rclone`, or https://rclone.org/install/)")
         else:
-            version = subprocess.run([rclone, "version"], capture_output=True, text=True, check=False)
+            version = subprocess.run([rclone, "version"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             ok(f"rclone: {(version.stdout.splitlines() or ['?'])[0]} ({rclone})")
             for job in cfg.backups:
                 about = backup.remote_about(rclone, job.remote)

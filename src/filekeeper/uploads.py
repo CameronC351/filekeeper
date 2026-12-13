@@ -116,7 +116,7 @@ def slug(text: str) -> str:
 
 
 def list_remote_names(rclone: str) -> list[str]:
-    out = subprocess.run(rclone_base(rclone) + ["listremotes"], capture_output=True, text=True, check=False, **hidden())
+    out = subprocess.run(rclone_base(rclone) + ["listremotes"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, **hidden())
     return [line.strip().rstrip(":") for line in out.stdout.splitlines() if line.strip()]
 
 
@@ -136,7 +136,7 @@ def connect_oauth(rclone: str, remote: str, rtype: str, extra: list[str],
 
 
 def _browser_sign_in(cmd: list[str], on_url: Callable[[str], None] | None, timeout: int) -> None:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                             **hidden())
     lines: list[str] = []
     announced = False
@@ -167,7 +167,7 @@ def _browser_sign_in(cmd: list[str], on_url: Callable[[str], None] | None, timeo
 
 
 def _obscure(rclone: str, password: str) -> str:
-    out = subprocess.run([rclone, "obscure", "-"], input=password, capture_output=True, text=True, check=False,
+    out = subprocess.run([rclone, "obscure", "-"], input=password, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                          **hidden())
     if out.returncode != 0 or not out.stdout.strip():
         raise BackupError("rclone could not protect the password")
@@ -213,7 +213,7 @@ def test_remote(rclone: str, remote: str, path: str) -> None:
     target = f"{remote}:{path}"
     cmd = rclone_base(rclone) + (["mkdir", target] if path else ["lsd", f"{remote}:"])
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False, **hidden())
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False, **hidden())
     except subprocess.TimeoutExpired:
         raise BackupError("The service didn't answer in time.") from None
     if out.returncode != 0:
@@ -466,7 +466,7 @@ def _run_rclone(cfg: Config, target: UploadTarget, rclone: str, files: list, *, 
         cmd.append("--progress")
     try:
         proc = subprocess.run(cmd, check=False, stdout=None if progress else subprocess.DEVNULL,
-                              stderr=None if progress else subprocess.PIPE, text=True, **hidden())
+                              stderr=None if progress else subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **hidden())
     except OSError as exc:
         return UploadResult(target.name, "error", f"could not run rclone: {exc}", failed=len(files))
     finally:

@@ -1,6 +1,7 @@
 """Windows behaviour that can be checked from any computer: paths, drive letters, Task Scheduler definitions."""
 
 import subprocess
+import tempfile
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -13,9 +14,11 @@ NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
 
 def cfg(minutes=30, with_account=True):
-    accounts = [{"name": "mac", "provider": "folder", "path": "/tmp"}] if with_account else []
+    tmp = tempfile.gettempdir()
+    accounts = [{"name": "mac", "provider": "folder", "path": tmp}] if with_account else []
     return config.parse({"mail": {"interval_minutes": minutes, "accounts": accounts},
-                         "backup": [{"name": "OneDrive", "remote": "onedrive:", "destinations": ["/tmp/x"]}]})[0]
+                         "backup": [{"name": "OneDrive", "remote": "onedrive:",
+                                     "destinations": [str(Path(tmp) / "x")]}]})[0]
 
 
 def test_windows_locations(monkeypatch, tmp_path):
@@ -119,6 +122,7 @@ def test_installed_app_schedules_itself(monkeypatch):
 def test_no_console_window_flag_only_on_windows(monkeypatch):
     from filekeeper import runtime
 
+    monkeypatch.setattr(sys, "platform", "linux")
     assert runtime.hidden() == {}
     monkeypatch.setattr(sys, "platform", "win32")
     assert runtime.hidden() == {"creationflags": 0x08000000}
@@ -128,11 +132,12 @@ def test_bundled_rclone_is_found_when_installed(monkeypatch, tmp_path):
     from filekeeper import backup
 
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "rclone").write_text("#!/bin/sh\n")
+    exe = "rclone.exe" if sys.platform == "win32" else "rclone"
+    (tmp_path / "bin" / exe).write_text("#!/bin/sh\n")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     monkeypatch.setattr(backup.shutil, "which", lambda name: None)
-    assert backup.find_rclone() == str(tmp_path / "bin" / "rclone")
+    assert backup.find_rclone() == str(tmp_path / "bin" / exe)
 
 
 def test_thunderbird_profiles_are_found(monkeypatch, tmp_path):

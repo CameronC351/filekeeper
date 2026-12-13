@@ -97,7 +97,7 @@ def rclone_base(rclone: str) -> list[str]:
 
 
 def list_remotes(rclone: str) -> list[str]:
-    out = subprocess.run(rclone_base(rclone) + ["listremotes"], capture_output=True, text=True, check=False, **hidden())
+    out = subprocess.run(rclone_base(rclone) + ["listremotes"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, **hidden())
     return [line.strip() for line in out.stdout.splitlines() if line.strip()]
 
 
@@ -120,7 +120,7 @@ def remote_about(rclone: str, remote: str) -> str | None:
     """Short 'used / total' description, or None if the remote doesn't answer."""
     out = subprocess.run(
         rclone_base(rclone) + ["about", remote.rstrip(":") + ":", "--json"],
-        capture_output=True, text=True, timeout=120, check=False, **hidden(),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=False, **hidden(),
     )
     if out.returncode != 0:
         return None
@@ -233,7 +233,7 @@ def run_destination(job: BackupJob, dest: Path, rclone: str, *, dry_run: bool, p
     started = time.time()
     try:
         proc = subprocess.run(cmd, check=False, stdout=None if progress else subprocess.DEVNULL,
-                              stderr=None if progress else subprocess.PIPE, text=True, **hidden())
+                              stderr=None if progress else subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **hidden())
     except OSError as exc:
         return BackupResult(job.name, str(dest), "error", f"could not run rclone: {exc}")
 

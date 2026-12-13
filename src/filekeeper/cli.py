@@ -319,6 +319,9 @@ def _attach_console() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):  # the Windows console's legacy code page can't show ✓ or →
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
         _attach_console()
     argv = [a for a in argv if not a.startswith("-psn_")]  # old macOS Finder adds this when launching an app

@@ -11,7 +11,7 @@ from filekeeper.wizard import base_config, set_key
 def write_base(tmp_path) -> Path:
     path = paths.config_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(base_config(tmp_path / "Attachments", 365, 30))
+    path.write_text(base_config(tmp_path / "Attachments", 365, 30), encoding="utf-8")
     return path
 
 

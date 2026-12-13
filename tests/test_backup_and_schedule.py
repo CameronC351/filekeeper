@@ -11,6 +11,7 @@ import pytest
 
 from filekeeper import backup, config, fsutil, scheduler
 from filekeeper.state import State
+from conftest import unix_only
 
 FAKE_RCLONE = r"""#!/bin/sh
 # Records its arguments; mimics rclone's log output and exit codes.
@@ -58,6 +59,7 @@ def args(tmp_path) -> list[str]:
     return (tmp_path / "args.txt").read_text().splitlines()
 
 
+@unix_only
 def test_mirror_run_arguments_and_stats(tmp_path, rclone):
     dest = tmp_path / "drive"
     dest.mkdir()
@@ -74,6 +76,7 @@ def test_mirror_run_arguments_and_stats(tmp_path, rclone):
     assert (dest / "OneDrive" / "Current").is_dir()
 
 
+@unix_only
 def test_copy_mode_never_deletes(tmp_path, rclone):
     dest = tmp_path / "drive"
     dest.mkdir()
@@ -84,6 +87,7 @@ def test_copy_mode_never_deletes(tmp_path, rclone):
     assert "--backup-dir" not in a and "--dry-run" in a
 
 
+@unix_only
 def test_expired_token_is_explained(tmp_path, rclone, monkeypatch):
     monkeypatch.setenv("FAKE_RCLONE_FAIL", "1")
     dest = tmp_path / "drive"
@@ -93,6 +97,7 @@ def test_expired_token_is_explained(tmp_path, rclone, monkeypatch):
     assert "filekeeper reconnect OneDrive" in result.detail
 
 
+@unix_only
 def test_refuses_internal_disk_and_missing_drive(tmp_path, rclone):
     dest = tmp_path / "drive"
     dest.mkdir()
@@ -122,6 +127,7 @@ def test_prune_versions_only_touches_stamped_folders(tmp_path):
     assert not old.exists() and new.exists() and mine.exists()
 
 
+@unix_only
 def test_scheduled_runs_respect_interval(tmp_path, rclone):
     dest = tmp_path / "drive"
     dest.mkdir()

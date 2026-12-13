@@ -61,3 +61,12 @@ def make_email(
 @pytest.fixture
 def email_factory():
     return make_email
+
+
+import sys as _sys
+
+import pytest as _pytest
+
+# Tests that need a Unix shell, the Mac's Mail folder or Unix permissions don't apply on Windows.
+unix_only = _pytest.mark.skipif(_sys.platform == "win32", reason="needs a Unix shell program or Mac-only data")
+mac_only = _pytest.mark.skipif(_sys.platform != "darwin", reason="Apple Mail exists only on a Mac")

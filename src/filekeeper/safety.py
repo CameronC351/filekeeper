@@ -680,7 +680,7 @@ class Scanner:
                     fh.write(content)
                 paths.append(p)
             try:
-                proc = subprocess.run([*cmd, *paths], capture_output=True, text=True, timeout=900, check=False)
+                proc = subprocess.run([*cmd, *paths], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, check=False)
             except (OSError, subprocess.SubprocessError) as exc:
                 log.warning("ClamAV could not run (%s); continuing without it", exc)
                 self.clam_broken = True
