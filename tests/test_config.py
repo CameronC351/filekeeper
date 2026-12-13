@@ -31,7 +31,7 @@ def test_appending_accounts_and_backups_after_other_tables(tmp_path):
     config.append_block(path, config.account_block(MailAccount(
         name="gmail-me", provider="imap", email="me@gmail.com", host="imap.gmail.com", folders=["@all"])))
     config.append_block(path, config.backup_block(BackupJob(
-        name="OneDrive", remote="onedrive:", destinations=[Path("/Volumes/Backup/Backups")],
+        name="OneDrive", remote="onedrive:", destinations=[tmp_path / "Backups"],
         exclude=["/Personal Vault/**"])))
     config.append_block(path, config.account_block(MailAccount(
         name="work", provider="outlook", email="me@contoso.com", client_id="1234abcd-0000-0000-0000-000000000000")))

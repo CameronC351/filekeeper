@@ -167,7 +167,7 @@ class Saver:
                     account,
                     f"{msg.sender_name} <{msg.sender_email}>".strip(),
                     msg.subject,
-                    str(path.relative_to(self.settings.root)),
+                    path.relative_to(self.settings.root).as_posix(),
                     folder,
                     decided_by,
                 ])

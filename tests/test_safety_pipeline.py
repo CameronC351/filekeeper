@@ -3,6 +3,7 @@
 import csv
 import os
 import stat
+import sys
 
 import pytest
 from conftest import PDF, make_email
@@ -76,7 +77,8 @@ def test_suspicious_files_are_held_then_released_by_trust(setup):
     held = root / "_Quarantine" / str(YEAR) / "budget.xlsm.unsafe"
     assert (stats.files_saved, stats.quarantined, stats.blocked) == (0, 1, 0)
     assert saved_files(root) == [f"_Quarantine/{YEAR}/budget.xlsm.unsafe"]
-    assert stat.S_IMODE(os.stat(held).st_mode) == 0o600
+    if sys.platform != "win32":      # Windows has no Unix permission bits; the user's profile ACLs protect it
+        assert stat.S_IMODE(os.stat(held).st_mode) == 0o600
     assert read_csv(root / "FileKeeper safety log.csv")[0]["kept_as"] == f"_Quarantine/{YEAR}/budget.xlsm.unsafe"
     assert "FileKeeper index.csv" not in everything(root)           # held files are not listed as saved
     assert state.file_by_hash(__import__("hashlib").sha256(XLSM).hexdigest()) is None
