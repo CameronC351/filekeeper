@@ -70,13 +70,10 @@ class Choice:
 class Classifier:
     def __init__(self, settings: AISettings, api_key: str | None, folders: FolderIndex | None = None,
                  mode: str = "classic"):
-        import anthropic
-
-        self._anthropic = anthropic
         self.settings = settings
         self.folders = folders if mode != "classic" else None
         self.mode = mode
-        self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=90.0)
+        self._connect(api_key)
         self.names = [c.name for c in settings.categories]
         lines = [f"- {c.name}: {c.description}" if c.description else f"- {c.name}" for c in settings.categories]
         subfolders: list[str] = []
@@ -133,6 +130,12 @@ class Classifier:
             "additionalProperties": False,
         }
 
+    def _connect(self, api_key: str | None) -> None:
+        import anthropic
+
+        self._anthropic = anthropic
+        self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=90.0)
+
     @property
     def active(self) -> bool:
         return self.disabled_reason is None
@@ -167,46 +170,54 @@ class Classifier:
             return self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
         return self.client.messages.create(**kwargs)
 
+    def _request(self, prompt: str, subject: str) -> str | None:
+        """Ask the model. Returns its text, or None after recording why there isn't any."""
+        anthropic = self._anthropic
+        try:
+            self.calls += 1
+            response = self._create(prompt)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+            self._disable(f"the Anthropic API key was rejected ({exc.status_code}); run `filekeeper setup-ai`")
+            return None
+        except anthropic.NotFoundError:
+            self._disable(f"model {self.settings.model!r} was not found; check ai.model in the config")
+            return None
+        except anthropic.BadRequestError as exc:
+            self._fail(f"request rejected: {exc.message}")
+            return None
+        except anthropic.RateLimitError:
+            self._fail("rate limited")
+            return None
+        except anthropic.APIStatusError as exc:
+            self._fail(f"API error {exc.status_code}")
+            return None
+        except anthropic.APIConnectionError:
+            self._fail("could not reach the Anthropic API")
+            return None
+
+        if response.stop_reason == "refusal":
+            log.info("AI declined to classify %r; using file-type folders", subject)
+            return None
+        if response.stop_reason == "max_tokens":
+            self._fail("response was cut off")
+            return None
+        return next((b.text for b in response.content if b.type == "text"), "")
+
     def classify(self, msg: ParsedMessage, files: list[Attachment]) -> list[Choice | None]:
         """Return one Choice (or None = use the type-based fallback) per file."""
         none: list[Choice | None] = [None] * len(files)
         if not files or not self.active:
             return none
-        anthropic = self._anthropic
-        try:
-            self.calls += 1
-            response = self._create(self._prompt(msg, files))
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            self._disable(f"the Anthropic API key was rejected ({exc.status_code}); run `filekeeper setup-ai`")
+        text = self._request(self._prompt(msg, files), msg.subject)
+        if text is None:
             return none
-        except anthropic.NotFoundError:
-            self._disable(f"model {self.settings.model!r} was not found; check ai.model in the config")
-            return none
-        except anthropic.BadRequestError as exc:
-            self._fail(f"request rejected: {exc.message}")
-            return none
-        except anthropic.RateLimitError:
-            self._fail("rate limited")
-            return none
-        except anthropic.APIStatusError as exc:
-            self._fail(f"API error {exc.status_code}")
-            return none
-        except anthropic.APIConnectionError:
-            self._fail("could not reach the Anthropic API")
-            return none
-
-        if response.stop_reason == "refusal":
-            log.info("AI declined to classify %r; using file-type folders", msg.subject)
-            return none
-        if response.stop_reason == "max_tokens":
-            self._fail("response was cut off")
-            return none
-
-        text = next((b.text for b in response.content if b.type == "text"), "")
         try:
             data = json.loads(text)
         except json.JSONDecodeError:
             self._fail("response was not valid JSON")
+            return none
+        if not isinstance(data, dict):
+            self._fail("response was not the expected JSON")
             return none
 
         self.failures = 0
@@ -234,6 +245,80 @@ class Classifier:
         if self.disabled_reason is None:
             log.error("AI sorting turned off for this run: %s", why)
         self.disabled_reason = why
+
+
+class OllamaClassifier(Classifier):
+    """The same sorting, done by a model running on this computer through Ollama: free, and nothing is sent anywhere."""
+
+    TIMEOUT = 300          # the first request has to load the model into memory
+
+    def _connect(self, api_key: str | None) -> None:
+        self.url = self.settings.ollama_url.rstrip("/")
+        self.model = self.settings.ollama_model
+
+    def _request(self, prompt: str, subject: str) -> str | None:
+        import requests
+
+        body = {
+            "model": self.model, "stream": False, "format": self.schema, "keep_alive": "10m",
+            "options": {"temperature": 0, "num_ctx": 8192},
+            "messages": [{"role": "system", "content": self.system}, {"role": "user", "content": prompt}],
+        }
+        try:
+            self.calls += 1
+            resp = requests.post(f"{self.url}/api/chat", json=body, timeout=self.TIMEOUT)
+        except requests.ConnectionError:
+            self._disable(f"Ollama isn't running at {self.url}; start it (or turn AI sorting off) and files go by rules and type")
+            return None
+        except requests.RequestException as exc:
+            self._fail(f"Ollama request failed ({exc.__class__.__name__})")
+            return None
+        if resp.status_code == 404:
+            self._disable(f"the model {self.model!r} isn't installed in Ollama; run: ollama pull {self.model}")
+            return None
+        if resp.status_code != 200:
+            self._fail(f"Ollama answered {resp.status_code}")
+            return None
+        try:
+            data = resp.json()
+        except ValueError:
+            self._fail("Ollama's answer wasn't JSON")
+            return None
+        if data.get("done_reason") == "length":
+            self._fail("response was cut off")
+            return None
+        return (data.get("message") or {}).get("content") or ""
+
+
+def make_classifier(settings: AISettings, api_key: str | None, folders: FolderIndex | None, mode: str) -> Classifier:
+    cls = OllamaClassifier if settings.provider == "ollama" else Classifier
+    return cls(settings, api_key, folders, mode)
+
+
+def ollama_models(url: str) -> tuple[list[str] | None, str | None]:
+    """(installed model names, None) or (None, why Ollama can't be used)."""
+    import requests
+
+    try:
+        resp = requests.get(url.rstrip("/") + "/api/tags", timeout=5)
+        resp.raise_for_status()
+        return sorted(m["name"] for m in resp.json().get("models", [])), None
+    except requests.ConnectionError:
+        return None, f"Ollama isn't running at {url}. Install it from https://ollama.com and start it."
+    except (requests.RequestException, ValueError, KeyError):
+        return None, f"Ollama at {url} didn't answer properly."
+
+
+def check_ollama(settings: AISettings) -> str | None:
+    """None when Ollama is reachable and has the chosen model; otherwise what to do about it."""
+    models, error = ollama_models(settings.ollama_url)
+    if error:
+        return error
+    name = settings.ollama_model
+    if name not in models and f"{name}:latest" not in models:
+        return f"Ollama doesn't have {name!r} yet. Run: ollama pull {name}" + \
+            (f" (installed: {', '.join(models)})" if models else "")
+    return None
 
 
 def check_key(settings: AISettings, api_key: str) -> str | None:

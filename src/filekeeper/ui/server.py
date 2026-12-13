@@ -173,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/outlook": c.outlook_status,
                     "/api/upload/signin": c.upload_signin_status,
                     "/api/folders": c.folder_list,
+                    "/api/ai/models": c.ai_models,
                     "/api/update": lambda: c.update_info(q.get("force", ["0"])[0] == "1"),
                     "/api/applemail": c.apple_mail_accounts,
                     "/api/log": lambda: {"text": c.log_tail(int(q.get("lines", ["200"])[0]))},
@@ -208,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/account/enabled": lambda: c.set_account_enabled(body.get("name", ""), bool(body.get("enabled"))),
                     "/api/release": lambda: c.release(int(body.get("id", 0))),
                     "/api/settings": lambda: c.save_settings(body),
-                    "/api/ai": lambda: c.set_ai(bool(body.get("enabled")), body.get("key")),
+                    "/api/ai": lambda: c.set_ai(bool(body.get("enabled")), body.get("key"), body.get("provider"), body.get("model")),
                     "/api/schedule": lambda: c.set_schedule(bool(body.get("on"))),
                 }
                 if url.path in table:

@@ -174,7 +174,7 @@ def test_a_folder_made_in_this_run_is_reused_not_respelled(tmp_path, monkeypatch
         def classify(self, msg, files):
             return [Choice(*next(self.names).split("/")) for _ in files]
 
-    monkeypatch.setattr(runner_mod, "Classifier", FakeAI)
+    monkeypatch.setattr(runner_mod, "make_classifier", FakeAI)
     monkeypatch.setattr(runner_mod.secrets, "anthropic_key", lambda: "sk-ant-x")
     send(tmp_path, 1, "Geico <a@geico.example>", "Policy")
     send(tmp_path, 2, "Geico <a@geico.example>", "Bill", "bill.pdf")
@@ -196,7 +196,7 @@ def test_ai_choice_outside_existing_folders_is_dropped_in_existing_only_mode(tmp
         def classify(self, msg, files):
             return [Choice("taxes", "Federal") if "tax" in msg.subject else Choice("Brand New", "") for _ in files]
 
-    monkeypatch.setattr(runner_mod, "Classifier", FakeAI)
+    monkeypatch.setattr(runner_mod, "make_classifier", FakeAI)
     monkeypatch.setattr(runner_mod.secrets, "anthropic_key", lambda: "sk-ant-x")
     send(tmp_path, 1, "H&R <a@hrb.example>", "tax form")
     send(tmp_path, 2, "Someone <a@s.example>", "stuff", "b.pdf")

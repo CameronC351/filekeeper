@@ -12,7 +12,7 @@ from ..fsutil import volume_missing
 from ..runtime import describe_permission_error, notify
 from ..safety import DANGEROUS, SAFE, Finding, Scanner, Verdict
 from ..state import ReadOnlyState, State
-from .ai import Classifier
+from .ai import Classifier, make_classifier
 from .folders import FolderIndex
 from .imap import AuthError, ImapSource, SourceError
 from .message import Attachment, HeaderInfo, ParsedMessage, parse_message, strip_attachments
@@ -105,8 +105,10 @@ class MailRun:
             self.folders = FolderIndex(cfg.mail.root, cfg.safety.quarantine_folder, skip_names=names)
         if cfg.ai.enabled and use_ai:
             key = secrets.anthropic_key()
-            if key:
-                self.classifier = Classifier(cfg.ai, key, self.folders, self.mode)
+            if cfg.ai.provider == "ollama":
+                self.classifier = make_classifier(cfg.ai, None, self.folders, self.mode)
+            elif key:
+                self.classifier = make_classifier(cfg.ai, key, self.folders, self.mode)
             else:
                 log.warning("AI sorting is on but no Anthropic API key is stored; run `filekeeper setup-ai`")
 

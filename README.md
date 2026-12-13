@@ -244,6 +244,15 @@ you list must match. Rule actions are `folder`, `skip` and `save_email`.
 
 ### AI sorting
 
+**No key? Use a free model on your own computer.** Install [Ollama](https://ollama.com), run
+`ollama pull gemma3:12b` (about 8 GB; smaller models such as `llama3.1:8b` work too), then choose
+*A free model on this computer* in Settings → AI sorting, or `provider = "ollama"` in the `[ai]` table
+(`ollama_model`, `ollama_url`). Nothing leaves your computer and it costs nothing. It's somewhat less
+sharp than Claude, and slower (a few seconds per email; the first one waits for the model to load,
+and a big model next to a game like Minecraft will crawl). Keep Ollama running while FileKeeper checks
+mail; if it isn't, FileKeeper says so in the log and files go by your rules and file type instead.
+`filekeeper doctor` checks it. The rest of this section describes the Claude option.
+
 Run `filekeeper setup-ai` to turn it on, or turn it on during setup. For each email whose files
 no rule matched, FileKeeper sends Claude the **sender, subject, date, file names, types and sizes,
 and the first ~600 characters of the email text**. It never sends the files themselves. Set

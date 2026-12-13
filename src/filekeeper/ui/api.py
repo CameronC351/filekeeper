@@ -234,7 +234,8 @@ class Controller:
                 "blocked": counts.get("block", 0), "held": counts.get("quarantine", 0),
                 "quarantine_folder": str(cfg.mail.root / cfg.safety.quarantine_folder),
             },
-            "ai": {"enabled": cfg.ai.enabled, "has_key": bool(secrets.anthropic_key()), "model": cfg.ai.model},
+            "ai": {"enabled": cfg.ai.enabled, "has_key": bool(secrets.anthropic_key()), "model": cfg.ai.model,
+                   "provider": cfg.ai.provider, "ollama_model": cfg.ai.ollama_model},
             "schedule": {"supported": scheduler.supported() is None, "problem": scheduler.supported(),
                          "tasks": scheduler.status() if scheduler.supported() is None else {}},
             "thunderbird": [str(p) for p in _thunderbird()],
@@ -697,9 +698,31 @@ class Controller:
         self._reschedule(self._cfg())
         return self.snapshot()
 
-    def set_ai(self, enabled: bool, key: str | None = None) -> dict:
+    def ai_models(self) -> dict:
+        from ..mail.ai import ollama_models
+
+        models, error = ollama_models(self._cfg().ai.ollama_url)
+        return {"models": models or [], "error": error}
+
+    def set_ai(self, enabled: bool, key: str | None = None, provider: str | None = None,
+               model: str | None = None) -> dict:
         cfg = self._cfg()
+        provider = provider or cfg.ai.provider
+        if provider not in ("anthropic", "ollama"):
+            raise UserError("Choose Claude or a model on this computer.")
+        if enabled and provider == "ollama":
+            from ..mail.ai import check_ollama
+
+            cfg.ai.ollama_model = (model or "").strip() or cfg.ai.ollama_model
+            error = check_ollama(cfg.ai)
+            if error:
+                raise UserError(error)
+            config.set_value(cfg.path, "ai", "ollama_model", cfg.ai.ollama_model)
+            config.set_value(cfg.path, "ai", "provider", "ollama")
+            config.set_value(cfg.path, "ai", "enabled", True)
+            return self.snapshot()
         if enabled:
+            config.set_value(cfg.path, "ai", "provider", "anthropic")
             key = (key or "").strip() or secrets.anthropic_key()
             if not key:
                 raise UserError("Paste your Anthropic API key (it starts with sk-ant-).")

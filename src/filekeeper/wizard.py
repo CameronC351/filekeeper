@@ -436,8 +436,32 @@ def setup_ai(cfg: Config) -> bool:
         f"default model {cfg.ai.model} expect roughly a cent per email that has attachments, so a\n"
         f"first scan of a year of mail can cost a few dollars; later runs only see new mail).\n"
     )
+    say(
+        "You can use a free model that runs on this computer through Ollama (https://ollama.com): no key,\n"
+        "no cost, and nothing leaves your computer. It's a little less sharp than Claude.\n"
+    )
     if not ask_yes("Turn on AI sorting?", default=False):
         return False
+    how = choose("Which AI should sort?", [
+        ("ollama", "A free model on this computer (Ollama), no key needed"),
+        ("anthropic", "Claude (needs an Anthropic API key, paid per use)")])
+    if how == "ollama":
+        from .mail.ai import check_ollama, ollama_models
+
+        models, error = ollama_models(cfg.ai.ollama_url)
+        if models:
+            say("Installed models: " + ", ".join(models))
+        cfg.ai.ollama_model = ask("Model to use", default=cfg.ai.ollama_model)
+        error = check_ollama(cfg.ai)
+        if error:
+            fail(error)
+            return False
+        set_key(cfg.path, "ai", "provider", "ollama")
+        set_key(cfg.path, "ai", "ollama_model", cfg.ai.ollama_model)
+        set_key(cfg.path, "ai", "enabled", True)
+        cfg.ai.enabled, cfg.ai.provider = True, "ollama"
+        ok("AI sorting is on, using Ollama on this computer. Keep Ollama running when FileKeeper checks mail.")
+        return True
     from .mail.ai import check_key
 
     existing = secrets.anthropic_key()
@@ -452,6 +476,7 @@ def setup_ai(cfg: Config) -> bool:
         return False
     if key != existing:
         secrets.set("anthropic", key)
+    set_key(cfg.path, "ai", "provider", "anthropic")
     set_key(cfg.path, "ai", "enabled", True)
     cfg.ai.enabled = True
     ok("AI sorting is on. Edit the [[ai.categories]] list in the config to change the folders.")

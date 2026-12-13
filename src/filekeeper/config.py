@@ -101,6 +101,9 @@ class AISettings:
     effort: str = "low"
     send_body_snippet: bool = True
     subfolders: bool = True
+    provider: str = "anthropic"                 # anthropic (Claude, needs a key) | ollama (a free model on this computer)
+    ollama_model: str = "gemma3:12b"
+    ollama_url: str = "http://127.0.0.1:11434"
     categories: list[Category] = field(default_factory=lambda: [Category(n, d) for n, d in DEFAULT_CATEGORIES])
 
 
@@ -462,6 +465,13 @@ def parse(data: dict[str, Any], path: Path | None = None) -> tuple[Config, list[
     ai.effort = a.str("effort", ai.effort)
     ai.send_body_snippet = a.bool("send_body_snippet", True)
     ai.subfolders = a.bool("subfolders", True)
+    ai.provider = a.str("provider", ai.provider)
+    ai.ollama_model = a.str("ollama_model", ai.ollama_model)
+    ai.ollama_url = a.str("ollama_url", ai.ollama_url)
+    if ai.provider not in ("anthropic", "ollama"):
+        raise ConfigError("ai.provider must be one of: anthropic, ollama")
+    if not re.fullmatch(r"https?://[^\s/]+(?::\d+)?/?", ai.ollama_url):
+        raise ConfigError('ai.ollama_url must look like "http://127.0.0.1:11434"')
     cats = a.tables("categories")
     if cats:
         ai.categories = []
