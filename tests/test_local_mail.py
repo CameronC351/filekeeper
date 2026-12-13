@@ -162,7 +162,7 @@ def test_partly_downloaded_messages_get_their_attachments_from_the_attachments_f
     state.close()
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores permissions")
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a normal (non-root) Unix user")
 def test_blocked_mail_folder_gives_an_actionable_message(tmp_path, mail):
     mail.add("AAAA-1111", "INBOX", school())
     locked = mail.root / "AAAA-1111"
